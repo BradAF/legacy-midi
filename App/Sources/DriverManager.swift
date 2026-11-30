@@ -99,7 +99,7 @@ final class DriverManager: NSObject {
         case .requestCanceled, .authorizationRequired:
             return "The request was cancelled or not approved."
         case .extensionNotFound:
-            return "macOS could not find the driver inside this app. If another copy of Legacy MIDI exists outside Applications (for example a build folder), delete it and try again. (error \(error.code))"
+            return "macOS couldn't install the driver. This usually means a previous version is still being removed: unplug the keyboard, restart your Mac, then click Install Driver again. (error \(error.code))"
         default:
             return "\(error.localizedDescription) (error \(error.code))"
         }
