@@ -448,6 +448,68 @@ mdfind "kMDItemCFBundleIdentifier == 'org.legacymidi.yamaha'"
 
 ---
 
+## 16. Getting the driver installed and launched
+
+### Error 4 continued, even with only one copy
+
+After the build copy was removed, the error remained. That **disproved** the duplicate-copy hypothesis from section 15. A Release build (no debug-dylib launcher) failed the same way, ruling out the Debug layout as well.
+
+The strings compiled into sysextd gave a more specific message, "Failing to realize … as the app requesting activation isn't in the /Applications folder and developer/groundhog mode isn't on":
+
+```sh
+strings -a /System/Library/Frameworks/SystemExtensions.framework/Versions/A/Helpers/sysextd | grep -iE "Applications|policy"
+```
+
+The cause was found by **comparing against extensions macOS accepts**:
+
+| Extension | File name inside the app | Bundle ID |
+|---|---|---|
+| ProtonVPN (accepted) | `ch.protonvpn.mac.WireGuard-Extension.systemextension` | `ch.protonvpn.mac.WireGuard-Extension` |
+| Apple USB-serial driver | `com.apple.DriverKit-AppleUSBFTDI.dext` | `com.apple.DriverKit-AppleUSBFTDI` |
+| Ours | `LegacyMIDIDriver.dext` ✗ | `org.legacymidi.yamaha.Driver` |
+
+**Root cause:** macOS finds an extension by looking for `<bundle ID>.dext` inside the app. Ours wasn't there under that name, hence "not found" (error 4). sysextd then fell back to a search that only developer mode allows, which logged the misleading "outside /Applications" message.
+
+**Fix:** `PRODUCT_NAME: $(PRODUCT_BUNDLE_IDENTIFIER)` for the driver target in `project.yml`.
+
+**Lesson:** a log message can describe the *last* check that failed rather than the real problem. Comparing against something that works was faster than reasoning from the message.
+
+### Driver matched the keyboard, then was blocked from launching
+
+After the rename, macOS asked for approval and `systemextensionsctl list` showed the driver `[activated enabled]`. The log showed macOS **matching the driver to the DGX-205's interface and launching it**, so the Info.plist matching works. Then:
+
+```
+taskgated-helper  Provisioning Profile Validation: profile 'UTMYDL859R.org.legacymidi.yamaha.Driver' is not provisioned for this device
+taskgated-helper  embedded provisioning profile not valid: … "Provisioning profile does not allow this device."
+amfid             … "No matching profile found"
+kernel            AMFI: … code signature validation failed fatally
+kernelmanagerd    Error launching dext "org.legacymidi.yamaha.Driver": … "Exec format error"
+```
+
+(The "Exec format error" is misleading. The binary is fine; the launch was refused because of its signature.)
+
+Comparing this Mac's hardware ID with the lists in the two profiles:
+
+```sh
+system_profiler SPHardwareDataType | grep "Provisioning UDID"   # 00006041-0018412C0150801C
+security cms -D -i <bundle>/embedded.provisionprofile | plutil -p - | grep -A3 ProvisionedDevices
+```
+
+- **App profile** (created 13:30:11 UTC): includes this Mac ✓
+- **Driver profile** (created 13:30:01 UTC): two other devices only ✗
+
+The driver's profile was made during the build that failed because this Mac wasn't registered yet, and Xcode kept reusing it.
+
+**Fixes:**
+- Deleted the cached profiles from `~/Library/Developer/Xcode/UserData/Provisioning Profiles/` so Xcode had to fetch fresh ones. The new driver profile includes this Mac.
+- `scripts/dev-install.sh` now gives every test build a unique build number (`CURRENT_PROJECT_VERSION=YYYYMMDDHHMM`), so macOS always replaces the installed driver rather than keeping an older copy with the same version.
+
+### App bug fixed along the way
+
+The app said "No Yamaha USB device connected" while the keyboard was plugged in. Tested on its own, a matching dictionary with a bare `idVendor` key found **0** devices; the same key inside `IOPropertyMatch` found **1**. A bare property key works in a driver's Info.plist personality, but when an app *searches* the registry it has to go inside `IOPropertyMatch`.
+
+---
+
 ## Status and next steps
 
 - [x] Inventory of the installed Yamaha software

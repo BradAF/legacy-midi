@@ -361,7 +361,7 @@
 					"@executable_path/../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).Driver";
-				PRODUCT_NAME = LegacyMIDIDriver;
+				PRODUCT_NAME = "$(PRODUCT_BUNDLE_IDENTIFIER)";
 				SDKROOT = driverkit;
 				SKIP_INSTALL = YES;
 			};
@@ -382,7 +382,7 @@
 					"@executable_path/../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).Driver";
-				PRODUCT_NAME = LegacyMIDIDriver;
+				PRODUCT_NAME = "$(PRODUCT_BUNDLE_IDENTIFIER)";
 				SDKROOT = driverkit;
 				SKIP_INSTALL = YES;
 			};

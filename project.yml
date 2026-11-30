@@ -44,7 +44,9 @@ targets:
       base:
         SDKROOT: driverkit
         DRIVERKIT_DEPLOYMENT_TARGET: "27.0"
-        PRODUCT_NAME: LegacyMIDIDriver
+        # macOS finds a system extension by looking for <bundle identifier>.dext inside the app,
+        # so the file name must match the bundle ID exactly.
+        PRODUCT_NAME: $(PRODUCT_BUNDLE_IDENTIFIER)
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).Driver
         INFOPLIST_FILE: Driver/Info.plist
         CODE_SIGN_ENTITLEMENTS: Driver/Driver.entitlements
