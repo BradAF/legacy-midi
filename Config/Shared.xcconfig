@@ -1,0 +1,9 @@
+// Settings shared by every target. Each developer overrides the two values below in
+// Config/Local.xcconfig (not committed to git). See Config/Local.xcconfig.example.
+BUNDLE_ID_PREFIX = org.example.legacymidi
+DEVELOPMENT_TEAM =
+CODE_SIGN_STYLE = Automatic
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+
+#include? "Local.xcconfig"
