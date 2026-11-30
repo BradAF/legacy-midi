@@ -9,12 +9,17 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 DD=build/DD
-APP="$DD/Build/Products/Debug/Legacy MIDI.app"
+CONFIG=${CONFIG:-Debug}
+APP="$DD/Build/Products/$CONFIG/Legacy MIDI.app"
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
 xcodegen generate --quiet
-xcodebuild -project YamahaLegacyMIDI.xcodeproj -scheme LegacyMIDI -configuration Debug \
-  -derivedDataPath "$DD" -allowProvisioningUpdates -allowProvisioningDeviceRegistration -quiet build
+# Every test build gets a new build number: macOS may keep the already-installed driver
+# instead of replacing it if the version hasn't changed.
+BUILD_NUMBER=$(date +%Y%m%d%H%M)
+xcodebuild -project YamahaLegacyMIDI.xcodeproj -scheme LegacyMIDI -configuration "$CONFIG" \
+  -derivedDataPath "$DD" -allowProvisioningUpdates -allowProvisioningDeviceRegistration -quiet \
+  CURRENT_PROJECT_VERSION="$BUILD_NUMBER" build
 
 osascript -e 'tell application id "'"$(defaults read "$PWD/$APP/Contents/Info" CFBundleIdentifier)"'" to quit' 2>/dev/null || true
 rm -rf "/Applications/Legacy MIDI.app"
@@ -25,4 +30,4 @@ codesign --verify --deep --strict "/Applications/Legacy MIDI.app"
 rm -rf "$APP"
 "$LSREGISTER" -f "/Applications/Legacy MIDI.app"
 
-echo "Installed /Applications/Legacy MIDI.app"
+echo "Installed /Applications/Legacy MIDI.app (build $BUILD_NUMBER)"
