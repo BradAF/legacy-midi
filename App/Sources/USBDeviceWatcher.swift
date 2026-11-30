@@ -93,8 +93,10 @@ final class USBDeviceWatcher {
     // MARK: - Helpers
 
     private static func yamahaMatching() -> CFDictionary {
+        // A bare "idVendor" key only works in driver matching (Info.plist personalities).
+        // When an app looks devices up, properties must go inside IOPropertyMatch.
         let dict = IOServiceMatching("IOUSBHostDevice") as NSMutableDictionary
-        dict["idVendor"] = yamahaVendorID
+        dict[kIOPropertyMatchKey] = ["idVendor": yamahaVendorID]
         return dict
     }
 
