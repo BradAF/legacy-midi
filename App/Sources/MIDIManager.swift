@@ -53,6 +53,12 @@ final class MIDIManager {
     private let routeOwnerID = (Bundle.main.bundleIdentifier ?? "legacymidi") + ".routes"
 
     init() {
+        connect()
+    }
+
+    /// Connects to MIDIServer. If MIDIServer isn't available (it may be restarting), keep
+    /// retrying every two seconds rather than leaving the app permanently disconnected.
+    private func connect() {
         var status = MIDIClientCreateWithBlock("Legacy MIDI" as CFString, &client) { [weak self] _ in
             Task { @MainActor in self?.reload() }
         }
@@ -66,7 +72,18 @@ final class MIDIManager {
         if status == noErr {
             status = MIDIOutputPortCreate(client, "Test Output" as CFString, &outputPort)
         }
-        if status != noErr { lastError = "CoreMIDI setup failed (\(status))." }
+        guard status == noErr else {
+            if client != 0 { MIDIClientDispose(client); client = 0 }
+            inputPort = 0
+            outputPort = 0
+            lastError = "Waiting for macOS's MIDI service (error \(status)). Retrying…"
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2))
+                self.connect()
+            }
+            return
+        }
+        lastError = nil
         reload()
     }
 
