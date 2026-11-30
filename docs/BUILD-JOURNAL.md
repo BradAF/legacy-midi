@@ -510,6 +510,86 @@ The app said "No Yamaha USB device connected" while the keyboard was plugged in.
 
 ---
 
+## 17. First runs of the driver: crashes, and what the framework actually expects
+
+### The USB permission: specific vendor vs. wildcard
+
+With the profile fixed, the launch was refused for a new reason:
+
+```
+taskgated-helper  org.legacymidi.yamaha.Driver: Unsatisfied entitlements: com.apple.developer.driverkit.transport.usb
+```
+
+The development profile grants USB access as `idVendor = "*"`. The driver requested `idVendor = 1177`. macOS compares the two **literally**, so a specific ID doesn't count as covered by the wildcard. Fix: `Driver/Driver-Development.entitlements` (wildcard) for Debug builds; `Driver/Driver.entitlements` (1177) stays for Release, to match the distribution profile Apple will issue. The Info.plist matching still limits the driver to the DGX-205.
+
+A related mistake in an earlier fix: the unique build number `202611300854` was rejected with *"CFBundleVersion must be a valid kext version"*. Drivers use the old kext format: up to 4 digits, then at most 2 per part. Dev builds now use `<day of year>.<hour>.<minute>`, e.g. `334.9.19`.
+
+### First launch: the driver started, then crashed 3 ms later
+
+```
+YamahaLegacyMIDI: started for DGX-205 (0x0499:0x1031), IN ep 0x82 x1 cable(s), OUT ep 0x01 x1 cable(s)
+DK: YamahaLegacyMIDIDriver::start(IOUSBHostInterface) ok
+YamahaLegacyMIDI: I/O started
+DK: YamahaLegacyMIDIDriver:force close
+Driver org.legacymidi.yamaha.Driver has crashed 1 time(s)
+```
+
+The USB side worked: matching, opening the interface, and descriptor parsing (correct endpoints and cable count on real hardware). The crash came when MIDIServer connected. MIDIServer then crashed too, in its own cleanup code (`MIDIDriverPlugin_DriverKit::DeviceIO::stop()` → `os_eventlink_cancel` on a null pointer). That left the Mac with no MIDI at all, which is why the app's dropdowns were empty and a test client got `-2` ("null connection").
+
+**Where to find crash reports:** apps crash to `~/Library/Logs/DiagnosticReports/`; drivers, which run as a system user, crash to `/Library/Logs/DiagnosticReports/`.
+
+The driver's crash report:
+
+```
+EXC_BAD_ACCESS  KERN_INVALID_ADDRESS at 0x28      (a null object)
+0 DriverKit      IOMemoryMap::GetAddress()
+1 MIDIDriverKit  IOUserMIDIDevice::_GetIOBuffer(...)
+2 MIDIDriverKit  IOUserMIDIIOObject::init(...)
+3 MIDIDriverKit  … IOUserMIDIDevice::_RegisterIOThread()
+…               IOUserMIDIDriverUserClient::ExternalMethod     ← MIDIServer calling in
+```
+
+The device's shared I/O memory hadn't been *mapped* when MIDIServer asked for it.
+
+### Reading the framework to find out why
+
+The headers don't say what makes that memory ready, so the framework's compiled code was examined. DriverKit libraries live in their own shared cache. Xcode includes Apple's extractor, which can pull a single library out:
+
+```sh
+# dsc_extractor.bundle ships inside Xcode (here under the visionOS platform)
+dyld_shared_cache_extract_dylibs_progress(
+    "/System/Volumes/Preboot/Cryptexes/OS/System/DriverKit/System/Library/dyld/dyld_shared_cache_arm64e", outDir)
+xcrun llvm-objdump -d -C .../MIDIDriverKit.framework/MIDIDriverKit
+```
+
+What the disassembly showed:
+
+1. **`IOUserMIDIDevice::init`** (run by `Create()`) allocates the buffers: two 16 KB data buffers and two 192-byte status buffers. It doesn't map them.
+2. **`_GetIOBuffer`** reads the two **memory maps** from the device's internal data (offsets `0x78`/`0x80`). These were null.
+3. The only code that fills those map slots is the block inside **`IOUserMIDIDevice::StartIO()`**. It takes the buffer, creates a mapping, stores it at `0x78`, and calls `_PropertiesChanged` to tell MIDIServer.
+4. **`IOUserMIDIDriver::StartIO(OSArray*)`**, the base-class method our driver's `StartIO` called through to, is a single `ret` instruction. It does nothing.
+
+**Root cause:** the driver is responsible for calling `StartIO()` on each of its devices from its own `StartIO()`, and `StopIO()` from `StopIO()`. Ours didn't, so the device's buffers were never mapped. The header comment "Tells the device to start MIDI I/O" is accurate, but it doesn't say the driver has to make that call itself.
+
+This is a clean-room approach: Apple's framework, which our driver links against, was read to understand the interface it expects. No Yamaha code was involved.
+
+### A stuck upgrade
+
+Installing the fixed build while the keyboard was connected left the **old** (crashing) build in the state `terminating for upgrade via delegate`. It kept being relaunched and crashing; the new crash reports showed version 334.9.0, the build *without* the fix. After that, every install attempt failed with error 4, and sysextd logged:
+
+```
+activateDecision found two entries for teamID("UTMYDL859R") org.legacymidi.yamaha.Driver in state: …
+```
+
+The stuck entry needs a restart to clear. **Lesson for testing:** unplug the keyboard before installing a new driver build, so no running instance has to be replaced.
+
+### App fixes from this round
+
+- The app connected to MIDIServer once, at launch. If MIDIServer was down, the app stayed disconnected ("CoreMIDI setup failed (-304)"). It now retries every two seconds.
+- The error 4 message used to blame a duplicate app copy. It now explains the usual cause (a previous version still being removed) and the fix.
+
+---
+
 ## Status and next steps
 
 - [x] Inventory of the installed Yamaha software
@@ -524,7 +604,9 @@ The app said "No Yamaha USB device connected" while the keyboard was plugged in.
 - [x] README and MIT license
 - [x] Bundle ID prefix: `org.legacymidi.yamaha`
 - [x] First signed development build (Xcode registers the app and driver IDs and creates a development profile)
-- [ ] Install on this Mac, approve, and check the device and ports in Audio MIDI Setup *(confirms the open AddObject question in section 10)*
+- [x] Driver installs, matches the DGX-205, opens its USB interface and parses its descriptors on real hardware
+- [x] Found and fixed the first crash: the driver must call `IOUserMIDIDevice::StartIO()` itself (section 17)
+- [ ] Restart, install the fixed build with the keyboard unplugged, then confirm the device and ports appear in Audio MIDI Setup and in the Monitor
 - [ ] Test with GarageBand and a Web MIDI site in Chrome
 - [ ] Release build: Developer ID signing, notarization, installer package
 - [ ] Find the oldest macOS version MIDIDriverKit supports (the SDK doesn't say; currently targeting 27.0)
