@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	Development builds only (Debug configuration).
+	Apple's development provisioning profile grants USB access as idVendor = "*", and macOS
+	compares this file against the profile literally, so a specific vendor ID (1177) is
+	rejected as "Unsatisfied entitlements". Release builds use Driver.entitlements (1177),
+	which must match the distribution profile Apple issues after approving the request.
+	The driver still only attaches to the devices listed in Info.plist.
+	-->
+	<key>com.apple.developer.driverkit</key>
+	<true/>
+	<key>com.apple.developer.driverkit.transport.usb</key>
+	<array>
+		<dict>
+			<key>idVendor</key>
+			<string>*</string>
+		</dict>
+	</array>
+	<key>com.apple.developer.driverkit.family.midi</key>
+	<true/>
+</dict>
+</plist>

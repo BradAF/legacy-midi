@@ -15,8 +15,10 @@ LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchSe
 
 xcodegen generate --quiet
 # Every test build gets a new build number: macOS may keep the already-installed driver
-# instead of replacing it if the version hasn't changed.
-BUILD_NUMBER=$(date +%Y%m%d%H%M)
+# instead of replacing it if the version hasn't changed. Drivers must use the old kext
+# version format (up to 4 digits, then up to 2 digits per part, e.g. 1.2.3), so the number
+# is <day of year>.<hour>.<minute>, e.g. 334.8.58. (Resets at New Year; dev builds only.)
+BUILD_NUMBER="$((10#$(date +%j))).$((10#$(date +%H))).$((10#$(date +%M)))"
 xcodebuild -project YamahaLegacyMIDI.xcodeproj -scheme LegacyMIDI -configuration "$CONFIG" \
   -derivedDataPath "$DD" -allowProvisioningUpdates -allowProvisioningDeviceRegistration -quiet \
   CURRENT_PROJECT_VERSION="$BUILD_NUMBER" build

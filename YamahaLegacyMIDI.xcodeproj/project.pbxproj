@@ -48,6 +48,7 @@
 		06671FB5B7B3467FA662E5CC /* YamahaLegacyMIDIDriver.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = YamahaLegacyMIDIDriver.cpp; sourceTree = "<group>"; };
 		114A1944D9F0DA609CBD30A9 /* MIDIManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MIDIManager.swift; sourceTree = "<group>"; };
 		283B15F8AF7E305B40E213F0 /* LegacyMIDIDriver.dext */ = {isa = PBXFileReference; explicitFileType = "wrapper.driver-extension"; includeInIndex = 0; path = LegacyMIDIDriver.dext; sourceTree = BUILT_PRODUCTS_DIR; };
+		2B31FA347E4FAC9549FD13FA /* Driver-Development.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Driver-Development.entitlements"; sourceTree = "<group>"; };
 		2DAD8AB5F7B3CC9ABA8CA223 /* YamahaLegacyMIDIDriver.iig */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.iig; path = YamahaLegacyMIDIDriver.iig; sourceTree = "<group>"; };
 		328944EAD9ADAEE526D2CDA1 /* DriverManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverManager.swift; sourceTree = "<group>"; };
 		36217FDF912BBC059264A02B /* OldYamahaDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OldYamahaDriver.swift; sourceTree = "<group>"; };
@@ -102,6 +103,7 @@
 		79C666D4566F19A1F0C10AE1 /* Driver */ = {
 			isa = PBXGroup;
 			children = (
+				2B31FA347E4FAC9549FD13FA /* Driver-Development.entitlements */,
 				364B9D9920F2A0037A93400B /* Driver.entitlements */,
 				735E452BBF446E4FFE267D8C /* Info.plist */,
 				06671FB5B7B3467FA662E5CC /* YamahaLegacyMIDIDriver.cpp */,
@@ -350,7 +352,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
-				CODE_SIGN_ENTITLEMENTS = Driver/Driver.entitlements;
+				CODE_SIGN_ENTITLEMENTS = "Driver/Driver-Development.entitlements";
 				COMBINE_HIDPI_IMAGES = YES;
 				DRIVERKIT_DEPLOYMENT_TARGET = 27.0;
 				ENABLE_HARDENED_RUNTIME = YES;

@@ -54,6 +54,9 @@ targets:
         GCC_TREAT_WARNINGS_AS_ERRORS: YES
         SKIP_INSTALL: YES
         ENABLE_HARDENED_RUNTIME: YES
+      configs:
+        Debug:
+          CODE_SIGN_ENTITLEMENTS: Driver/Driver-Development.entitlements
     dependencies:
       - sdk: DriverKit.framework
       - sdk: USBDriverKit.framework
