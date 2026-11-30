@@ -1,0 +1,409 @@
+# Build Journal: A Modern Driver for Older Yamaha USB-MIDI Keyboards
+
+This journal records each step of the project: what was done, the exact commands, what came back, and why. It's meant for anyone who wants to follow along or check the reasoning. Entries are in the order they happened.
+
+The test keyboard is a **Yamaha DGX-205** (early 2000s), connected to a **MacBook (Apple M4)** running **macOS 27.2.1**.
+
+---
+
+## 0. The problem
+
+- Without Yamaha's "USB-MIDI Driver", the DGX-205 doesn't appear in GarageBand, Audio MIDI Setup or piano-teaching websites.
+- The Mac's app inventory listed part of Yamaha's software as an Intel app. Apple is phasing out Rosetta, the layer that lets Intel apps run on Apple Silicon. Intel-only software is expected to stop working in macOS 28.
+- Yamaha no longer updates this driver.
+
+**Goal:** an open-source replacement built on Apple's current driver technology (MIDIDriverKit), plus a small native app to replace Yamaha's settings panel, packaged so other owners of older Yamaha keyboards can use it.
+
+---
+
+## 1. What was installed
+
+### Commands
+
+```sh
+ls -la "/Library/Audio/MIDI Drivers/"
+pkgutil --pkgs | grep -i yamaha
+pkgutil --files jp.co.yamaha.USBMIDIPatch
+file  "/Library/Audio/MIDI Drivers/YAMAHA-USBMIDIDriver.plugin/Contents/MacOS/YAMAHA-USBMIDIDriver"
+lipo -archs "/Library/Audio/MIDI Drivers/YAMAHA-USBMIDIDriver.plugin/Contents/MacOS/YAMAHA-USBMIDIDriver"
+plutil -p "/Library/Audio/MIDI Drivers/YAMAHA-USBMIDIDriver.plugin/Contents/Info.plist"
+codesign -dv --verbose=2 "/Library/Audio/MIDI Drivers/YAMAHA-USBMIDIDriver.plugin"
+file  "/Library/PreferencePanes/YAMAHA-USBMIDIPatch.prefPane/Contents/MacOS/YAMAHA-USBMIDIPatch"
+```
+
+### Why these commands
+
+- **`/Library/Audio/MIDI Drivers/`** is where macOS's MIDI system has always loaded third-party MIDI drivers from, so it's the first place to look.
+- **`pkgutil`** reads the receipts macOS keeps for every installer package. It showed that Yamaha's installer put in two packages, and listed every file each one installed. That's how the second component (the settings panel) turned up.
+- **`file` and `lipo`** read the header of a compiled program. A Mac program can contain several copies of its code, one per processor type (a "universal binary"). These tools list the copies. This is how "Intel-only" gets decided: if there's no `arm64` copy, an Apple Silicon Mac needs Rosetta to run it.
+- **`plutil -p Info.plist`** prints the bundle's metadata: version, build tools used, and what kind of plug-in it is.
+- **`codesign -dv`** shows who signed the code and when.
+
+### Results
+
+| Component | What it is | CPU types inside | Built with |
+|---|---|---|---|
+| `YAMAHA-USBMIDIDriver.plugin` (v1.5.0) | The driver | `x86_64` + **`arm64`** | Xcode 12.2, macOS 11 SDK; signed by Yamaha Corporation, 21 Mar 2021 |
+| `YAMAHA-USBMIDIPatch.prefPane` (v1.5.0) | A System Settings panel for routing ports | `x86_64`, `i386`, `ppc` only (**no arm64**) | Mac OS X 10.6-era SDK (around 2010) |
+
+**Finding:** the driver already runs natively on Apple Silicon. Only the settings panel is Intel-only, and it's optional. That's what the app inventory was flagging.
+
+---
+
+## 2. How we know Yamaha's driver is the older style, not MIDIDriverKit
+
+Three separate pieces of evidence, all from metadata (no code was disassembled):
+
+1. **Bundle format and location.** It's a `.plugin` bundle in `/Library/Audio/MIDI Drivers/`, which MIDIServer (the macOS process that runs MIDI) loads directly. MIDIDriverKit drivers are `.dext` bundles that ship inside an app and get activated as *system extensions*, a different mechanism.
+2. **The plug-in type ID.** The Info.plist registers under `CFPlugInTypes` → `ECDE9574-0FE4-11D4-BB1A-0050E4CEA526`. Apple's own header file defines that ID as the older MIDI driver interface:
+
+   ```sh
+   grep -n -A3 "define kMIDIDriverTypeID" \
+     "$(xcrun --sdk macosx --show-sdk-path)/System/Library/Frameworks/CoreMIDI.framework/Headers/MIDIDriver.h"
+   # 268:#define kMIDIDriverTypeID ...
+   # 270:/* ECDE9574-0FE4-11D4-BB1A-0050E4CEA526 */
+   ```
+3. **Build date.** It was built in 2021 with the macOS 11 SDK. The SDK it was built with couldn't have produced a MIDIDriverKit driver.
+
+### A deliberate choice: Yamaha's code isn't used
+
+Yamaha's driver binary was **not** disassembled or decompiled, and nothing from it is reused. There are two reasons:
+
+- **Legal:** it's Yamaha's copyrighted code. Rebuilding it from the binary and publishing it under an open-source license would be a problem.
+- **Not needed:** everything required can be learned from the keyboard itself (sections 4 and 5) and from public specifications.
+
+This approach is called a clean-room implementation. The old driver's only role is as a working reference on the same Mac: if something behaves oddly, we can compare against how the keyboard behaves with Yamaha's driver.
+
+---
+
+## 3. Checking that MIDIDriverKit exists
+
+In an earlier conversation, MIDIDriverKit was named *before* it had been verified against the SDK. This step verified it.
+
+```sh
+xcodebuild -version                                    # Xcode 27.2
+ls "$(xcrun --sdk driverkit --show-sdk-path)/System/DriverKit/System/Library/Frameworks"
+```
+
+The DriverKit SDK includes `MIDIDriverKit.framework` next to `USBDriverKit.framework`. Its headers define `IOUserMIDIDriver`, `IOUserMIDIDevice`, `IOUserMIDIEntity`, `IOUserMIDISource` and `IOUserMIDIDestination`. Two details from the headers shape the design:
+
+- The driver needs the entitlement **`com.apple.developer.driverkit.family.midi`**. This is stated in `IOUserMIDIDriver.iig`.
+- Sources send data as **UMP words** (`IOUserMIDISource::Send(IOUserMIDIUMPWord const*, size_t)`). UMP is the MIDI 2.0 "Universal MIDI Packet" format, which can also carry ordinary MIDI 1.0 messages. So the driver will translate the keyboard's USB-MIDI packets into UMP (see section 7).
+
+**About "the SDK":** the SDKs (macOS, DriverKit and others) come inside Xcode. Xcode is free from the App Store; on this Mac it was installed on 19 Oct 2026. The paid Apple Developer account is only needed for signing and distribution (section 8).
+
+---
+
+## 4. Finding the keyboard on USB
+
+### First attempt: no device
+
+```sh
+ioreg -p IOUSB -w0
+system_profiler SPUSBHostDataType
+```
+
+**`ioreg`** prints the I/O Registry, macOS's live tree of every piece of hardware and the driver attached to each. `-p IOUSB` limits it to USB. The first check showed three empty USB buses, meaning nothing was plugged in at all. The keyboard turned out to be on a hub attached to a different MacBook.
+
+There was no "waiting" for the device. Each check was run once, when the user said the keyboard was connected.
+
+### Second attempt: found
+
+```
+USB2.0 Hub (VIA Labs)
+  └─ YAMAHA DGX205_3      idVendor = 1177 (0x0499)   idProduct = 4145 (0x1031)
+                          bcdUSB = 0x0110 (USB 1.1)  Device Speed = 1 (Full Speed, 12 Mbit/s)
+```
+
+Then the device's interfaces:
+
+```sh
+ioreg -p IOService -l -w0 -r -n "YAMAHA DGX205_3@00140000"
+```
+
+```
+IOUSBHostInterface@0   bInterfaceClass = 255   bInterfaceSubClass = 0   bInterfaceProtocol = 255   bNumEndpoints = 2
+```
+
+**This is the cause of the whole problem.** USB devices say what kind of device they are with a *class code*. The USB spec gives MIDI devices **class 1 (Audio), subclass 3 (MIDIStreaming)**, and macOS's built-in MIDI driver looks for exactly that. The DGX-205 reports **class 255, "vendor specific"**, which means "only the manufacturer's own driver knows how to talk to me." So macOS doesn't attach anything to it, and Yamaha's driver used to fill that gap.
+
+---
+
+## 5. Reading the keyboard's full self-description (USB descriptors)
+
+`ioreg` shows a summary. The full detail lives in the **USB descriptors**, a block of bytes every USB device hands to the computer when it's plugged in. A small C program using **libusb** (an open-source USB library, already installed through Homebrew) reads them: `tools/usb-probe/dump-descriptors.c`.
+
+```sh
+clang -I/opt/homebrew/include/libusb-1.0 -L/opt/homebrew/lib -lusb-1.0 \
+      tools/usb-probe/dump-descriptors.c -o dump && ./dump
+```
+
+This is **read-only**: it asks the device to describe itself and sends no MIDI.
+
+### Raw configuration descriptor (54 bytes)
+
+```
+09 02 36 00 01 01 00 c0 00   09 04 00 00 02 ff 00 ff 00
+07 24 01 00 01 24 00   06 24 02 02 01 00   09 24 03 02 01 01 01 01 00
+07 05 01 02 40 00 01   07 05 82 02 40 00 01
+```
+
+### Decoded
+
+Every descriptor begins with its length, then its type. `0x24` marks a class-specific *interface* descriptor (here, MIDI's own descriptors).
+
+| Bytes | Meaning |
+|---|---|
+| `09 02 36 00 01 01 00 c0 00` | **Configuration:** 54 bytes in total, 1 interface, self-powered (`c0`), draws 0 mA from USB. The keyboard runs on its own power. |
+| `09 04 00 00 02 ff 00 ff 00` | **Interface 0:** 2 endpoints, class `ff` (vendor specific). |
+| `07 24 01 00 01 24 00` | **MIDIStreaming header**, MIDI spec version 1.00. This is a *standard* USB-MIDI descriptor. |
+| `06 24 02 02 01 00` | **MIDI IN jack:** external, ID 1. |
+| `09 24 03 02 01 01 01 01 00` | **MIDI OUT jack:** external, ID 1, fed from jack 1. |
+| `07 05 01 02 40 00 01` | **Endpoint 0x01 OUT**, bulk transfer, 64 bytes. This is the Mac → keyboard pipe. |
+| `07 05 82 02 40 00 01` | **Endpoint 0x82 IN**, bulk transfer, 64 bytes. This is the keyboard → Mac pipe. |
+
+**Key insight:** the interface *says* it's vendor specific, but inside it are **standard USB-MIDI 1.0 descriptors**. The keyboard is a nearly standard USB-MIDI device with a nonstandard label. Linux's open-source USB-MIDI driver has a special case for this pattern in older Yamaha devices: it reads those embedded MIDI descriptors and treats the device as standard. That's the hypothesis the next step tests.
+
+One quirk to handle: standard devices also include a small descriptor after each endpoint saying which jacks it carries (type `0x25`). The DGX-205 leaves these out, so the driver has to assume the defaults: one virtual cable (cable 0) in each direction.
+
+---
+
+## 6. Listening to the keyboard
+
+### Why listening tells us anything
+
+If the keyboard really speaks standard USB-MIDI, then the data on endpoint 0x82 should be **4-byte USB-MIDI event packets**, as defined in the USB "Device Class Definition for MIDI Devices" 1.0 spec. Each packet is:
+
+```
+byte 0: high 4 bits = cable number, low 4 bits = Code Index Number (CIN, the kind of message)
+bytes 1-3: the MIDI message itself, padded with 00
+```
+
+The keyboard doesn't need to be played to test this. Many Yamaha keyboards constantly send two kinds of background message:
+
+- **Active Sensing (`FE`)**, about every 300 ms. It means "I'm still connected."
+- **Timing Clock (`F8`)**, many times a second. It's a tempo pulse.
+
+Both are single-byte system messages. In USB-MIDI they should arrive as **`0F FE 00 00`** and **`0F F8 00 00`** (cable 0, CIN `F` = "single byte").
+
+### The tool
+
+`tools/usb-probe/listen.c` claims interface 0, reads endpoint 0x82 for 3 seconds, and prints what arrives. It **sends nothing**, so the piano doesn't make a sound or change any settings.
+
+```sh
+clang -I/opt/homebrew/include/libusb-1.0 -L/opt/homebrew/lib -lusb-1.0 \
+      tools/usb-probe/listen.c -o listen && ./listen
+```
+
+### Result
+
+```
+claim interface 0: LIBUSB_SUCCESS
+IN 64 bytes: 00 00 00 00 ...            ← empty transfer, all padding
+IN 64 bytes: 0f f8 00 00 00 00 ...      ← Timing Clock
+IN 64 bytes: 0f f8 00 00 ...
+IN 64 bytes: 0f fe 00 00 ...            ← Active Sensing
+IN 64 bytes: 0f f8 00 00 ...
+...
+transfers received: 13
+```
+
+**The hypothesis is confirmed.** The data is standard USB-MIDI 1.0 packets on cable 0, exactly as predicted. Three details matter for the driver:
+
+- Each USB transfer is a full 64 bytes padded with zeros. Packets that are all zeros (CIN 0) must be skipped.
+- The keyboard sends Timing Clock continuously. That's normal, and apps that don't care about it ignore it.
+- Yamaha's old driver didn't block the test (libusb could claim the interface). That makes testing the new driver alongside the old one easier.
+
+---
+
+## 7. Design of the new driver
+
+```
+DGX-205 ──USB──▶ YamahaLegacyMIDI.dext  ──MIDIDriverKit──▶ MIDIServer ──▶ GarageBand, Chrome/Edge/Firefox (Web MIDI), ...
+                 (USBDriverKit + MIDIDriverKit)
+                         ▲
+                         │ activates / reports status
+              Yamaha Legacy MIDI.app (native Apple Silicon)
+              • installs and turns on the driver
+              • shows whether the keyboard is connected
+              • port routing (replaces the Intel settings panel)
+```
+
+### The driver (`.dext`)
+
+1. **Matching.** macOS loads the driver when it sees a USB *interface* with `idVendor = 1177` and `idProduct = 4145`. The ID list lives in the driver's Info.plist, so other older Yamaha models can be added later. Each one needs its own descriptors checked the same way (sections 4 and 5).
+2. **Startup.** Open interface 0 with USBDriverKit, open bulk pipes 0x82 (in) and 0x01 (out), and create one MIDI device in MIDIDriverKit with one entity holding one source and one destination, named "DGX-205".
+3. **Keyboard → Mac.** Keep a read on 0x82 at all times. For each 4-byte packet: skip it if the CIN is 0, otherwise convert it to UMP and call `IOUserMIDISource::Send()`.
+   - Notes, controllers and other channel messages become UMP type 2 (MIDI 1.0 channel voice).
+   - System real-time and common messages (clock, active sensing) become UMP type 1.
+   - SysEx is split across several USB packets (CIN 4/5/6/7) and gets reassembled into UMP type 3 (7-bit data).
+4. **Mac → keyboard.** Data sent to the destination (for example a lesson website playing notes back) is converted from UMP back into USB-MIDI packets and written to 0x01, at most 16 packets per 64-byte transfer.
+5. **Unplugging.** When the keyboard disappears, stop cleanly and remove the MIDI device.
+
+### The app
+
+- Uses Apple's `SystemExtensions` framework to ask macOS to install and enable the driver. macOS shows the user an approval prompt (System Settings → General → Login Items & Extensions). Drivers can only be installed through an app like this.
+- Shows the driver's state and whether the keyboard is connected.
+- **Routing:** Yamaha's panel connected ports to each other. The app does the same with CoreMIDI *thru connections*, a built-in macOS feature that keeps routes in place even when the app isn't running.
+
+### Relationship to Yamaha's driver
+
+None in code. The two can be installed side by side during testing. Once the new driver works, Yamaha's driver and settings panel can be removed.
+
+---
+
+## 8. Signing, Apple's approval, and what it means for people downloading from GitHub
+
+### The vendor ID in decimal
+
+Apple's form asks for the USB vendor ID in decimal: **1177** (= 0x0499, Yamaha). In the driver's entitlements file it's written as the number `1177` under `idVendor`.
+
+### Why Apple makes you ask
+
+A DriverKit driver talks straight to hardware. A malicious or buggy driver that grabbed any USB device could log keystrokes from a keyboard or read files off a USB drive. So Apple:
+
+- grants driver permissions (*entitlements*) to a specific developer team,
+- limits USB access to specific vendor IDs, so this driver can only ever touch Yamaha devices,
+- requires the finished driver to be signed with that team's certificate and **notarized** (scanned by Apple) before macOS will load it.
+
+### What it means for an open-source project
+
+| Who | What they can do |
+|---|---|
+| **Most users** | Download the **signed, notarized release** (a `.pkg` or `.dmg`) from the GitHub *Releases* page. It was built and signed with the project owner's approved entitlements, so it installs normally. |
+| **Developers building from source** | Can build and test on their own Mac using *development* signing with their own Apple ID. It can't be given to others unless their own team gets the same approval from Apple. |
+| **Someone who downloads the source and builds it with no Apple account** | The driver won't load. The only workaround is disabling System Integrity Protection, which shouldn't be recommended to regular users. |
+
+This is how other open-source Mac driver projects work. The source on GitHub is there for transparency and contributions, and the signed release is what people install. The README will say this clearly.
+
+---
+
+### Can one team request more than one set of driver permissions?
+
+Yes. Each request is reviewed on its own. A team can later request other vendor IDs or other driver families (audio, serial and so on). The approval isn't exclusive: other teams can request Yamaha's vendor ID too. Because we aren't Yamaha, Apple may ask for a justification. The honest one is strong: an open-source replacement for a discontinued driver for Yamaha's older keyboards.
+
+---
+
+## 10. Reading Apple's MIDIDriverKit API
+
+MIDIDriverKit is new, and there's no Apple sample project for it in Xcode, so the headers were the reference.
+
+```sh
+F="$(xcrun --sdk driverkit --show-sdk-path)/System/DriverKit/System/Library/Frameworks/MIDIDriverKit.framework/Headers"
+less "$F/IOUserMIDIDriver.iig" "$F/IOUserMIDIDevice.iig" "$F/IOUserMIDIEntity.iig" "$F/IOUserMIDISource.iig" "$F/IOUserMIDIDestination.iig"
+```
+
+The object model, as the headers describe it:
+
+```
+IOUserMIDIDriver  (our class subclasses this; it's the IOService macOS loads)
+ └─ IOUserMIDIDevice          "DGX-205"            ← AddObject(device) registers it with MIDIServer
+     └─ IOUserMIDIEntity       one per USB cable    ← Create(..., numSources, numDestinations) makes the ports
+         ├─ IOUserMIDISource       keyboard → Mac   ← we call Send(umpWords, count)
+         └─ IOUserMIDIDestination  Mac → keyboard   ← we register SetIOBlock(^(words, count){...})
+```
+
+Points the headers state explicitly, which the design depends on:
+
+- MIDIServer finds the driver through an `IOUserMIDIDriverUserClientProperties` dictionary in the driver's Info.plist.
+- The destination callback "is called on the real-time thread … should not do any blocking operations". That's why outgoing data goes through a lock-free ring buffer (section 12).
+- `StartIO()` and `StopIO()` are how MIDIServer tells the driver to begin and end I/O.
+
+**What the headers don't say:** whether entities and ports also have to be added with `AddObject()`, or whether adding the device covers them. The driver adds only the device, which matches the "Create … with driver" factory pattern. **This will be confirmed on the first real run.** If the keyboard shows up in Audio MIDI Setup with no ports, this is the first thing to change.
+
+### Apple's own drivers as references
+
+- **USB matching:** none of the drivers built into macOS use MIDIDriverKit, but Apple's USB-serial driver (`com.apple.DriverKit-AppleUSBFTDI.dext`) matches a USB *interface* exactly the way ours needs to. Its Info.plist and entitlements were used as a model for the matching keys (`IOProviderClass = IOUSBHostInterface`, `idVendor`, `idProductArray`, `bConfigurationValue`, `bInterfaceNumber`).
+  ```sh
+  plutil -p /System/Library/DriverExtensions/com.apple.DriverKit-AppleUSBFTDI.dext/Info.plist
+  codesign -d --entitlements - /System/Library/DriverExtensions/com.apple.DriverKit-AppleUSBFTDI.dext
+  ```
+- **A surprise:** Apple's own driver for standard USB-MIDI devices, `/System/Library/Extensions/AppleMIDIUSBDriver.plugin`, still uses the *older* plug-in format on macOS 27. So the older format isn't being removed yet. MIDIDriverKit is still the right choice for a new driver, because it's the direction Apple is heading and it runs in its own protected process.
+- **Confirming the system side exists:** a search of macOS's system library cache found `IOUserMIDIDriverUserClient` and `IOUserMIDIDriverUserClientProperties`, so macOS 27's MIDIServer does include the code that connects to MIDIDriverKit drivers.
+
+---
+
+## 11. Project layout and tools
+
+| Path | What |
+|---|---|
+| `Shared/LegacyMIDIProtocol.h` | Descriptor parser and USB-MIDI ⇄ UMP converters. Pure C++ with no standard library, so the same file compiles in DriverKit and in the tests. |
+| `Tests/` | Unit tests built from the **real bytes captured in sections 5 and 6**. Run with `make -C Tests`. |
+| `Driver/` | The DriverKit driver: `.iig` interface, `.cpp` implementation, `Info.plist` (matching), `Driver.entitlements`. |
+| `App/` | SwiftUI companion app. |
+| `project.yml` | [XcodeGen](https://github.com/yonaskolb/XcodeGen) definition; `xcodegen generate` creates the Xcode project. Installed with `brew install xcodegen`. Using a text file makes changes easy to review on GitHub. |
+| `Config/` | Shared build settings. Each developer puts their Team ID and bundle ID in `Config/Local.xcconfig`, which isn't committed. |
+
+**Why the protocol code is separate:** the driver can only run once it's signed and approved, but the conversion logic can be tested right away on any Mac. The tests run with AddressSanitizer and UndefinedBehaviorSanitizer, which catch memory errors that would crash a driver. They cover:
+
+- the DGX-205's real descriptor (endpoints 0x82/0x01, 64 bytes, one cable, missing class-specific endpoint descriptors)
+- rejecting a vendor interface that has no MIDI header
+- the captured idle traffic (`0f f8 00 00`, `0f fe 00 00`, all-zero padding)
+- note on/off, program change, pitch bend
+- SysEx of 0, 1, 3, 5, 6, 7, 12, 13 and 100 data bytes, round-tripped USB → UMP → USB byte for byte. These lengths sit on the edges of the 3-byte (USB) and 6-byte (UMP) chunk sizes, where off-by-one bugs live.
+- UMP → USB: 2-byte messages, system messages, skipping MIDI 2.0 and utility messages, cable selection
+
+---
+
+## 12. The driver, step by step
+
+Source: `Driver/YamahaLegacyMIDIDriver.cpp`
+
+1. **`Start()`**: macOS calls this when the keyboard's interface matches `Info.plist`.
+   - Opens the interface and reads the full configuration descriptor.
+   - Runs `ParseMIDIInterface()`. If the MIDIStreaming header or a bulk IN endpoint is missing, it **refuses the device**. This is a second safety check in case the product ID list is ever wrong.
+   - Reads the USB product string ("YAMAHA DGX205_3") and replaces it with a friendly name for known models ("DGX-205").
+   - Opens the two pipes and creates one 64-byte buffer each way.
+   - Builds the MIDI objects (section 10) and calls `RegisterService()` so MIDIServer can connect.
+2. **`StartIO()`**: MIDIServer is ready, so the driver queues the first USB read.
+3. **`ReadComplete()`**: each 64-byte transfer is split into 4-byte packets, converted to UMP, and passed to `IOUserMIDISource::Send()`. Then the next read is queued.
+   - **Why 64-byte reads:** a USB bulk read finishes when the buffer fills or a short packet arrives. The keyboard always sends full, zero-padded 64-byte packets. A 512-byte request would wait for eight packets before returning anything, delaying every note.
+4. **Mac → keyboard:** MIDIServer calls the destination's block on a real-time thread. The block converts UMP into USB packets and puts them in a 1024-entry **lock-free ring buffer**: no locks, no memory allocation, no waiting. It then wakes the driver's normal queue, which copies up to 16 packets (64 bytes) into the OUT buffer and sends them. When a send finishes, the next batch goes.
+5. **Errors:**
+   - A *stall* (the device rejected a transfer) is cleared and reading continues.
+   - "Device gone" errors stop reading quietly.
+   - **A bug found by review before the first run:** if MIDIServer stopped and restarted I/O quickly, the old read's "aborted" notice could arrive *after* the restart. The first version then stopped reading, so the keyboard would go silent until it was replugged. Fixed: an aborted read is re-queued if I/O is running again.
+6. **`Stop()`**: unplugging aborts the pipes, closes the interface and removes the MIDI device.
+
+### Build problems hit, and fixes
+
+| Error | Cause | Fix |
+|---|---|---|
+| `use of undeclared identifier 'snprintf'` | DriverKit's C library is cut down; `snprintf` is there but needs `<stdio.h>` included explicitly | Added the include |
+| `undeclared identifier 'kIOUSBPipeStalled'` | That's the name in the old kernel USB API. DriverKit calls it `kUSBHostReturnPipeStalled` | Found by searching the SDK headers |
+| Swift 6: `sending 'request' risks causing data races` | The SystemExtensions callbacks hand over objects Swift can't prove are thread-safe | Requests are submitted on the main queue, so the callbacks run there. They now pass only plain values (an ID and yes/no flags) into the app's state |
+| `cannot convert … Unmanaged<CFData>?` | Two CoreMIDI routing functions take a non-optional out-pointer | Start with a placeholder value |
+
+---
+
+## 13. The companion app
+
+Source: `App/Sources/`
+
+- **`DriverManager.swift`** asks macOS to install or remove the driver (`OSSystemExtensionRequest`) and reports its state: not installed, waiting for approval, enabled, needs restart. macOS requires the app to be in `/Applications` for this, and the app says so.
+- **`USBDeviceWatcher.swift`** watches the I/O Registry, the same data `ioreg` shows, for Yamaha devices (vendor 0x0499). It shows whether our driver is attached by walking the tree *device → interface → our driver*.
+- **`MIDIManager.swift`**:
+  - **Monitor:** connects to a MIDI source and turns UMP words into readable lines like "Note On ch 1 C4 velocity 100". Clock and active sensing are hidden by default, since the DGX-205 sends them constantly.
+  - **Test note:** sends middle C to a chosen destination to check the Mac → keyboard direction.
+  - **Routing:** creates CoreMIDI *thru connections* with a "persistent owner" ID. MIDIServer keeps these running after the app quits, which is what Yamaha's USB-MIDI Patch panel was for.
+
+---
+
+## 14. Status and next steps
+
+- [x] Inventory of the installed Yamaha software
+- [x] Confirmed MIDIDriverKit is available (Xcode 27.2, DriverKit 27.2 SDK)
+- [x] Identified the keyboard: 0x0499 / 0x1031, vendor-specific interface with standard USB-MIDI inside
+- [x] Confirmed the data format by listening (standard USB-MIDI 1.0 packets, cable 0)
+- [x] Project folder and git repository created; diagnostic tools saved in `tools/usb-probe/`
+- [x] DriverKit entitlement request sent to Apple (vendor ID 1177, MIDI family)
+- [x] Protocol layer written and unit-tested against captured hardware bytes
+- [x] Driver written; compiles cleanly for DriverKit with warnings treated as errors
+- [x] Companion app written; builds with the driver embedded at `Contents/Library/SystemExtensions/`
+- [x] README and MIT license
+- [ ] Choose the final bundle ID prefix (it becomes permanent in the Apple developer account)
+- [ ] First signed development build (Xcode registers the app and driver IDs and creates a development profile)
+- [ ] Install on this Mac, approve, and check the device and ports in Audio MIDI Setup *(confirms the open AddObject question in section 10)*
+- [ ] Test with GarageBand and a Web MIDI site in Chrome
+- [ ] Release build: Developer ID signing, notarization, installer package
+- [ ] Find the oldest macOS version MIDIDriverKit supports (the SDK doesn't say; currently targeting 27.0)
