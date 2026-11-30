@@ -64,10 +64,11 @@ final class DriverManager: NSObject {
     }
 
     fileprivate func failed(_ request: ObjectIdentifier, error: Error) {
-        pending.removeValue(forKey: request)
+        let kind = pending.removeValue(forKey: request)
         let nsError = error as NSError
-        if nsError.domain == OSSystemExtensionErrorDomain,
-           nsError.code == OSSystemExtensionError.extensionNotFound.rawValue {
+        // "Not found" is the normal answer to a status check before the driver is installed.
+        // For an install or removal it's a real failure and must be shown, not hidden.
+        if kind == .properties {
             state = .notInstalled
         } else {
             state = .failed(Self.explain(nsError))
@@ -97,8 +98,10 @@ final class DriverManager: NSObject {
             return "macOS rejected the driver's signature or permissions (\(error.localizedDescription))."
         case .requestCanceled, .authorizationRequired:
             return "The request was cancelled or not approved."
+        case .extensionNotFound:
+            return "macOS could not find the driver inside this app. If another copy of Legacy MIDI exists outside Applications (for example a build folder), delete it and try again. (error \(error.code))"
         default:
-            return error.localizedDescription
+            return "\(error.localizedDescription) (error \(error.code))"
         }
     }
 }

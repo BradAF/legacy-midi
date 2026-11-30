@@ -389,7 +389,66 @@ Source: `App/Sources/`
 
 ---
 
-## 14. Status and next steps
+## 15. First signed build and first install attempt
+
+### Signing
+
+```sh
+xcodebuild ... -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
+```
+
+Three problems, in order:
+
+1. **"The login details for account … were rejected."** Xcode's saved Apple ID session had expired. Fixed by signing in again in Xcode → Settings → Accounts.
+2. **"Device … isn't registered in your developer account."** Development builds only run on Macs listed in the account. `-allowProvisioningDeviceRegistration` lets Xcode add this Mac.
+3. Then **BUILD SUCCEEDED**. Xcode registered the bundle IDs `org.legacymidi.yamaha` (app) and `org.legacymidi.yamaha.Driver` (driver) and created development profiles.
+
+### Do we need to wait for Apple's approval? No, not for testing.
+
+The development profile embedded in the driver grants all three permissions *before* Apple approves the request:
+
+```sh
+security cms -D -i ".../LegacyMIDIDriver.dext/embedded.provisionprofile" | plutil -extract Entitlements xml1 -o - - | plutil -p -
+#   com.apple.developer.driverkit             => true
+#   com.apple.developer.driverkit.family.midi => true
+#   com.apple.developer.driverkit.transport.usb => [ { idVendor => "*" } ]   ← any vendor, development only
+```
+
+Apple's approval only matters for the Developer ID (release) build that other people install.
+
+### Removing Yamaha's driver
+
+The removal command was built from the installer receipts (section 1), not from Yamaha documentation. That raised a fair question: how would a normal user do this? They wouldn't. So the app now detects Yamaha's old files and offers a **Remove Yamaha's Old Driver…** button. It uses the standard macOS administrator password dialog and removes only the two paths from the receipts (`App/Sources/OldYamahaDriver.swift`).
+
+### "Install Driver" spun briefly and went back to "Not installed"
+
+The background log capture showed what sysextd, the system process that installs extensions, did with the request:
+
+```
+sysextd  client activation request for org.legacymidi.yamaha.Driver
+sysextd  attempting to realize extension with identifier org.legacymidi.yamaha.Driver
+sysextd  no policy, cannot allow apps outside /Applications
+```
+
+But the running app *was* in /Applications:
+
+```sh
+ps -o command -p <pid>   →  /Applications/Legacy MIDI.app/Contents/MacOS/Legacy MIDI
+mdfind "kMDItemCFBundleIdentifier == 'org.legacymidi.yamaha'"
+   →  .../build/DD/Build/Products/Debug/Legacy MIDI.app     ← Xcode's build copy
+   →  /Applications/Legacy MIDI.app
+```
+
+**Diagnosis:** two copies of the app were registered under the same bundle ID. This is a hypothesis to be confirmed by the next attempt: macOS appears to have picked Xcode's build copy when looking up the driver, and refused it because of its location.
+
+**Fixes:**
+
+- `scripts/dev-install.sh` builds, copies to /Applications, then unregisters and deletes the build copy (`lsregister -u`).
+- **A bug in the app:** it hid the failure and showed "Not installed". Error handling written for the *status check* (where "not found" is normal) was also being applied to the *install request*. Now install and removal failures always show the real error and its code.
+
+---
+
+## Status and next steps
 
 - [x] Inventory of the installed Yamaha software
 - [x] Confirmed MIDIDriverKit is available (Xcode 27.2, DriverKit 27.2 SDK)
@@ -401,8 +460,8 @@ Source: `App/Sources/`
 - [x] Driver written; compiles cleanly for DriverKit with warnings treated as errors
 - [x] Companion app written; builds with the driver embedded at `Contents/Library/SystemExtensions/`
 - [x] README and MIT license
-- [ ] Choose the final bundle ID prefix (it becomes permanent in the Apple developer account)
-- [ ] First signed development build (Xcode registers the app and driver IDs and creates a development profile)
+- [x] Bundle ID prefix: `org.legacymidi.yamaha`
+- [x] First signed development build (Xcode registers the app and driver IDs and creates a development profile)
 - [ ] Install on this Mac, approve, and check the device and ports in Audio MIDI Setup *(confirms the open AddObject question in section 10)*
 - [ ] Test with GarageBand and a Web MIDI site in Chrome
 - [ ] Release build: Developer ID signing, notarization, installer package

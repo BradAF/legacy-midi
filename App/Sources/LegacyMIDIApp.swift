@@ -9,12 +9,13 @@ struct LegacyMIDIApp: App {
     @State private var driver = DriverManager()
     @State private var usb = USBDeviceWatcher()
     @State private var midi = MIDIManager()
+    @State private var oldDriver = OldYamahaDriver()
 
     var body: some Scene {
         Window("Legacy MIDI for Yamaha Keyboards", id: "main") {
             TabView {
                 Tab("Setup", systemImage: "puzzlepiece.extension") {
-                    SetupView(driver: driver, usb: usb)
+                    SetupView(driver: driver, usb: usb, oldDriver: oldDriver)
                 }
                 Tab("Monitor", systemImage: "waveform") {
                     MonitorView(midi: midi)
@@ -35,9 +36,21 @@ struct LegacyMIDIApp: App {
 struct SetupView: View {
     let driver: DriverManager
     let usb: USBDeviceWatcher
+    let oldDriver: OldYamahaDriver
 
     var body: some View {
         Form {
+            if oldDriver.isInstalled {
+                Section("Yamaha's old driver is installed") {
+                    Text("Yamaha's discontinued USB-MIDI Driver is still on this Mac. It competes with Legacy MIDI for the keyboard, so it should be removed. You can reinstall it from Yamaha's installer at any time.")
+                    HStack {
+                        Button("Remove Yamaha's Old Driver…") { oldDriver.remove() }
+                            .disabled(oldDriver.isRemoving)
+                        if oldDriver.isRemoving { ProgressView().controlSize(.small) }
+                    }
+                    if let error = oldDriver.lastError { Text(error).foregroundStyle(.red) }
+                }
+            }
             Section("Driver") {
                 LabeledContent("Status") { driverStatus }
                 if !driver.isInApplicationsFolder {
