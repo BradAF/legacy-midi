@@ -1,0 +1,10 @@
+.DS_Store
+build/
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+Config/Local.xcconfig
+Tests/ProtocolTests
+Tests/ProtocolTests.dSYM/
+tools/usb-probe/dump
+tools/usb-probe/listen

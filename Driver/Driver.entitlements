@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Permission to be a DriverKit driver at all. -->
+	<key>com.apple.developer.driverkit</key>
+	<true/>
+	<!-- Permission to talk to USB devices, limited to Yamaha's vendor ID (0x0499 = 1177). -->
+	<key>com.apple.developer.driverkit.transport.usb</key>
+	<array>
+		<dict>
+			<key>idVendor</key>
+			<integer>1177</integer>
+		</dict>
+	</array>
+	<!-- Permission to publish MIDI devices to MIDIServer (required by MIDIDriverKit). -->
+	<key>com.apple.developer.driverkit.family.midi</key>
+	<true/>
+</dict>
+</plist>
