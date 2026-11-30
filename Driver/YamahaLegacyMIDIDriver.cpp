@@ -346,6 +346,19 @@ kern_return_t YamahaLegacyMIDIDriver::StartIO(OSArray* deviceList)
 {
     kern_return_t ret = super::StartIO(deviceList);
     if (ret != kIOReturnSuccess) return ret;
+
+    // The driver must start each of its devices itself. IOUserMIDIDevice::StartIO() maps the
+    // device's shared I/O buffers; MIDIServer asks for them immediately afterwards
+    // (_RegisterIOThread). The base IOUserMIDIDriver::StartIO() does nothing, so skipping this
+    // call left the buffers unmapped and crashed the driver (see BUILD-JOURNAL section 17).
+    if (ivars->midiDevice != nullptr) {
+        ret = ivars->midiDevice->StartIO();
+        if (ret != kIOReturnSuccess) {
+            Log("device StartIO failed: 0x%x", ret);
+            return ret;
+        }
+    }
+
     ivars->inbound.Reset();
     ivars->ioRunning = true;
     Log("I/O started");
@@ -356,6 +369,7 @@ kern_return_t YamahaLegacyMIDIDriver::StopIO()
 {
     ivars->ioRunning = false;
     if (ivars->inPipe != nullptr) ivars->inPipe->Abort(0, kIOReturnAborted, this);
+    if (ivars->midiDevice != nullptr) ivars->midiDevice->StopIO();
     Log("I/O stopped");
     return super::StopIO();
 }
