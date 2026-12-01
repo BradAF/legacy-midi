@@ -2,7 +2,7 @@
 
 An open-source, Apple Silicon–native macOS driver for **older Yamaha USB keyboards** that macOS doesn't recognise on its own, such as the **DGX-205**. It replaces Yamaha's discontinued "USB-MIDI Driver" and its Intel-only "USB-MIDI Patch" settings panel.
 
-Once installed, the keyboard appears as a normal MIDI device in **GarageBand**, **Logic**, other music apps, and **piano-lesson websites** (in Chrome, Edge or Firefox).
+Once installed, the keyboard (tested: DGX-205; other older Yamaha USB keyboards are likely to work) appears as a normal MIDI device in **GarageBand**, **Logic**, other music apps, and **piano-lesson websites** (in Chrome, Edge or Firefox).
 
 > Not affiliated with or endorsed by Yamaha Corporation. "Yamaha" and model names are used only to identify compatible hardware.
 
@@ -57,17 +57,24 @@ make -C Tests                                            # protocol unit tests, 
 
 **About Apple's driver permissions:** macOS only loads drivers that are signed with DriverKit *entitlements* granted by Apple. Development builds work on your own Mac. Distributing a build to other people requires your team to request the entitlements from Apple (`com.apple.developer.driverkit.transport.usb` for vendor ID 1177 and `com.apple.developer.driverkit.family.midi`). Most people should use the signed release instead of building.
 
-## Adding a keyboard
+## Other Yamaha keyboards
 
-1. With the keyboard connected, run the descriptor probe:
-   ```sh
-   cd tools/usb-probe
-   clang -I/opt/homebrew/include/libusb-1.0 -L/opt/homebrew/lib -lusb-1.0 dump-descriptors.c -o dump
-   # edit the product ID in dump-descriptors.c first
-   ./dump
-   ```
-2. If the interface is class `ff` (vendor specific) but contains a `07 24 01 …` MIDIStreaming header and bulk endpoints, it's very likely compatible. Open an issue with the output.
-3. Add its product ID (in decimal) to `idProductArray` in `Driver/Info.plist` and to `supportedProducts` in `App/Sources/USBDeviceWatcher.swift`.
+The driver isn't limited to a list of models. macOS offers it every Yamaha USB interface that is
+labelled "vendor specific" in the way Yamaha's older keyboards use (class `0xFF`, subclass `0x00`,
+protocol `0xFF`). The driver then reads that interface's own description and only takes it if it
+contains standard USB-MIDI. Anything else is left alone, and so are products on a short
+never-claim list in the driver.
+
+So many older Yamaha keyboards should just work. **Tested so far:** DGX-205.
+
+**If you try another model**, open Legacy MIDI. Each connected keyboard has a
+**Copy Diagnostic Info** button that copies a report with no personal information, including the
+keyboard's raw USB description. Please paste it into a GitHub issue and say whether the keyboard
+worked. Working models get added to the tested list (`kKnownModels` in the driver and
+`testedModels` in the app). Models that don't work yet can usually be supported from the report
+alone.
+
+Developers can also capture the same information with the libusb tools in `tools/usb-probe/`.
 
 ## How it works
 

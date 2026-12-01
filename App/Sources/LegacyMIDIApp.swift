@@ -79,18 +79,7 @@ struct SetupView: View {
                         .foregroundStyle(.secondary)
                 }
                 ForEach(usb.devices) { device in
-                    LabeledContent {
-                        if !device.supported {
-                            Text("Not yet supported (product ID \(String(format: "0x%04X", device.productID)))")
-                                .foregroundStyle(.secondary)
-                        } else if device.driverAttached {
-                            Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                        } else {
-                            Label("Waiting for driver", systemImage: "clock").foregroundStyle(.secondary)
-                        }
-                    } label: {
-                        Text(device.name)
-                    }
+                    KeyboardRow(device: device, driverStatus: driverStatusText)
                 }
             }
 
@@ -118,6 +107,19 @@ struct SetupView: View {
         }
     }
 
+    /// Plain-text driver status for diagnostic reports.
+    private var driverStatusText: String {
+        switch driver.state {
+        case .checking:          "checking"
+        case .notInstalled:      "not installed"
+        case .working(let text): text
+        case .needsApproval:     "waiting for approval"
+        case .enabled:           "installed and enabled"
+        case .needsRestart:      "needs restart"
+        case .failed(let why):   "failed: \(why)"
+        }
+    }
+
     @ViewBuilder private var driverStatus: some View {
         switch driver.state {
         case .checking:          Text("Checking…")
@@ -127,6 +129,64 @@ struct SetupView: View {
         case .enabled:           Label("Installed and enabled", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
         case .needsRestart:      Text("Restart your Mac to finish")
         case .failed(let why):   Text(why).foregroundStyle(.red)
+        }
+    }
+}
+
+struct KeyboardRow: View {
+    let device: USBDeviceWatcher.Device
+    let driverStatus: String
+    @State private var copied = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(device.name)
+                Spacer()
+                status
+            }
+            HStack {
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button(copied ? "Copied" : "Copy Diagnostic Info") {
+                    Diagnostics.copyToClipboard(Diagnostics.report(for: device, driverStatus: driverStatus))
+                    copied = true
+                    Task { try? await Task.sleep(for: .seconds(2)); copied = false }
+                }
+                .controlSize(.small)
+                .help("Copies details about this keyboard for a bug report or a request to support it. Contains no personal information.")
+            }
+        }
+    }
+
+    @ViewBuilder private var status: some View {
+        if device.driverAttached {
+            Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+        } else {
+            switch device.kind {
+            case .needsThisDriver:
+                Label("Waiting for driver", systemImage: "clock").foregroundStyle(.secondary)
+            case .worksWithoutDriver:
+                Label("Works without this driver", systemImage: "checkmark.circle").foregroundStyle(.green)
+            case .notMIDI:
+                Label("Not a MIDI device", systemImage: "minus.circle").foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var detail: String {
+        let id = String(format: "product ID 0x%04X", device.productID)
+        if device.driverAttached {
+            return device.tested ? "Tested model · \(id)"
+                                 : "Untested model: please report whether it works · \(id)"
+        }
+        switch device.kind {
+        case .needsThisDriver:
+            return "If this doesn't change to Ready a few seconds after the keyboard is on, the driver didn't recognise it. Please copy the diagnostic info and report it · \(id)"
+        case .worksWithoutDriver:
+            return "This keyboard uses standard USB-MIDI, which macOS supports by itself · \(id)"
+        case .notMIDI:
+            return "No MIDI interface found on this device · \(id)"
         }
     }
 }

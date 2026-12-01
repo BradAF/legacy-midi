@@ -23,11 +23,17 @@
 	<key>IOKitPersonalities</key>
 	<dict>
 		<!--
-		One "personality" per group of devices. macOS loads the driver when it sees a USB
-		interface whose properties match every key here. To support another model, add its
-		USB product ID (in decimal) to idProductArray after checking its descriptors with
-		tools/usb-probe (see docs/BUILD-JOURNAL.md). The driver also refuses any interface
-		that doesn't contain the USB-MIDI pattern, as a second safety check.
+		macOS offers the driver every USB interface whose properties match all the keys here:
+		any Yamaha (vendor 1177) interface of class 0xFF "vendor-specific" with subclass 0x00 and
+		protocol 0xFF, which is how Yamaha's older USB keyboards present their MIDI port.
+		Apple's USB matching rules only allow vendor-specific interfaces to be matched this way
+		(idVendor + bInterfaceSubClass + bInterfaceProtocol). This rule is very general, and a
+		driver matched by exact product ID outranks it.
+
+		The driver then decides for itself: it reads the interface's own descriptors and only
+		claims it if they contain the standard USB-MIDI pattern, and it never claims products on
+		its kNeverClaim list. Anything it declines is left for other drivers.
+		See docs/BUILD-JOURNAL.md section 23.
 		-->
 		<key>YamahaLegacyUSBMIDI</key>
 		<dict>
@@ -45,14 +51,10 @@
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 			<key>idVendor</key>
 			<integer>1177</integer>
-			<key>idProductArray</key>
-			<array>
-				<integer>4145</integer> <!-- 0x1031 DGX-205 -->
-			</array>
-			<key>bConfigurationValue</key>
-			<integer>1</integer>
-			<key>bInterfaceNumber</key>
+			<key>bInterfaceSubClass</key>
 			<integer>0</integer>
+			<key>bInterfaceProtocol</key>
+			<integer>255</integer>
 			<key>IOUserMIDIDriverUserClientProperties</key>
 			<dict>
 				<key>IOClass</key>
