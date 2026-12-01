@@ -59,15 +59,10 @@ final class MIDIManager {
     /// Connects to MIDIServer. If MIDIServer isn't available (it may be restarting), keep
     /// retrying every two seconds rather than leaving the app permanently disconnected.
     private func connect() {
-        var status = MIDIClientCreateWithBlock("Legacy MIDI" as CFString, &client) { [weak self] _ in
-            Task { @MainActor in self?.reload() }
-        }
+        var status = MIDIClientCreateWithBlock("Legacy MIDI" as CFString, &client, Self.makeNotifyBlock(self))
         if status == noErr {
-            status = MIDIInputPortCreateWithProtocol(client, "Monitor" as CFString, ._1_0, &inputPort) { [weak self] list, _ in
-                let lines = MIDIManager.describe(list)
-                guard !lines.isEmpty else { return }
-                Task { @MainActor in self?.append(lines) }
-            }
+            status = MIDIInputPortCreateWithProtocol(client, "Monitor" as CFString, ._1_0, &inputPort,
+                                                     Self.makeReceiveBlock(self))
         }
         if status == noErr {
             status = MIDIOutputPortCreate(client, "Test Output" as CFString, &outputPort)
@@ -85,6 +80,24 @@ final class MIDIManager {
         }
         lastError = nil
         reload()
+    }
+
+    // CoreMIDI calls these blocks on its own threads, not the main thread. A closure written
+    // inside this @MainActor class would be treated as main-thread code, and Swift 6 stops the
+    // app the moment it runs anywhere else. Building them in nonisolated functions avoids that;
+    // they hop to the main thread themselves before touching any state.
+    nonisolated private static func makeNotifyBlock(_ owner: MIDIManager) -> MIDINotifyBlock {
+        { [weak owner] _ in
+            Task { @MainActor in owner?.reload() }
+        }
+    }
+
+    nonisolated private static func makeReceiveBlock(_ owner: MIDIManager) -> MIDIReceiveBlock {
+        { [weak owner] list, _ in
+            let lines = describe(list)
+            guard !lines.isEmpty else { return }
+            Task { @MainActor in owner?.append(lines) }
+        }
     }
 
     // MARK: - Endpoints
