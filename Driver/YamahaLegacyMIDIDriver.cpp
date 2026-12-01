@@ -245,7 +245,7 @@ kern_return_t YamahaLegacyMIDIDriver::OpenUSB(IOService* provider)
     if (ivars->usbInfo.outEndpoint != 0 && ivars->usbInfo.outMaxPacket >= 4) {
         ret = ivars->interface->CopyPipe(ivars->usbInfo.outEndpoint, &ivars->outPipe);
         if (ret != kIOReturnSuccess) { Log("CopyPipe(OUT) failed: 0x%x", ret); return ret; }
-        ret = ivars->interface->CreateIOBuffer(kIOMemoryDirectionOut, ivars->usbInfo.outMaxPacket, &ivars->outBuffer);
+        ret = ivars->interface->CreateIOBuffer(kIOMemoryDirectionInOut, ivars->usbInfo.outMaxPacket, &ivars->outBuffer);
         if (ret != kIOReturnSuccess) { Log("CreateIOBuffer(OUT) failed: 0x%x", ret); return ret; }
         ret = CreateActionWriteComplete(0, &ivars->writeAction);
         if (ret != kIOReturnSuccess) return ret;
@@ -312,6 +312,9 @@ kern_return_t YamahaLegacyMIDIDriver::CreateMIDIObjects()
         if (numSources) {
             OSSharedPtr<IOUserMIDISource> source = entity->GetSource(0);
             if (source) {
+                // Without an explicit name the endpoint is called "Source 0", and CoreMIDI
+                // shows "DGX-205 DGX-205 Source 0". Matching names collapse to "DGX-205".
+                source->SetName(entityName.get());
                 ivars->sources[port] = source.detach();
                 ivars->sourceCount = port + 1;
             }
@@ -319,6 +322,7 @@ kern_return_t YamahaLegacyMIDIDriver::CreateMIDIObjects()
         if (numDests) {
             OSSharedPtr<IOUserMIDIDestination> destination = entity->GetDestination(0);
             if (destination) {
+                destination->SetName(entityName.get());
                 const uint8_t cable = port;
                 destination->SetIOBlock(^kern_return_t(IOUserMIDIUMPWord const* words, size_t count) {
                     // Real-time thread: no blocking, no logging.
