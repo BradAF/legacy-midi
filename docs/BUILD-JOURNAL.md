@@ -590,6 +590,27 @@ The stuck entry needs a restart to clear. **Lesson for testing:** unplug the key
 
 ---
 
+## 18. After the restart: it works, and one last app crash
+
+After the restart the stuck old driver was gone. The fixed driver (build 334.9.22) installed cleanly with the keyboard unplugged. When the keyboard was turned on, the **driver** worked, but the **app** crashed every time.
+
+**How I knew which part failed:** the system crash-report folder (`/Library/Logs/DiagnosticReports`) had no new driver or MIDIServer reports. Only the app's own folder (`~/Library/Logs/DiagnosticReports`) had new `Legacy MIDI-….ips` files. The crashing thread was a CoreMIDI thread (`MIDIInPortThread`) running our "message received" block. It stopped in `dispatch_assert_queue` with `EXC_BREAKPOINT`.
+
+That crash was actually good news. It meant notes were travelling from keyboard to USB to the driver to MIDIServer, and into the app.
+
+**Why it crashed:** `MIDIManager` is marked `@MainActor`, meaning its code runs only on the main thread. In Swift 6, a closure written inside such a class is also treated as main-thread code, and Swift inserts a check that stops the program if it runs anywhere else. CoreMIDI calls the receive block on its own thread, so the check fired on the first note.
+
+**Fix:** the two CoreMIDI blocks are now built in `nonisolated` helper functions (`makeReceiveBlock`, `makeNotifyBlock`). They decode on CoreMIDI's thread and then hand the text to the main thread.
+
+**Confirmation:**
+- A small CoreMIDI listing script shows `DGX-205 … Source 0` and `DGX-205 … Destination 0`.
+- The driver log shows `I/O started` when MIDIServer connects.
+- The Monitor shows notes as keys are played.
+
+The driver's earlier "I/O stopped" / "Failed to wait on host eventlink" lines lined up exactly with the app crashes. MIDIServer was shutting the device's I/O down cleanly when the app's client went away; the driver itself hadn't failed.
+
+---
+
 ## Status and next steps
 
 - [x] Inventory of the installed Yamaha software
@@ -606,7 +627,7 @@ The stuck entry needs a restart to clear. **Lesson for testing:** unplug the key
 - [x] First signed development build (Xcode registers the app and driver IDs and creates a development profile)
 - [x] Driver installs, matches the DGX-205, opens its USB interface and parses its descriptors on real hardware
 - [x] Found and fixed the first crash: the driver must call `IOUserMIDIDevice::StartIO()` itself (section 17)
-- [ ] Restart, install the fixed build with the keyboard unplugged, then confirm the device and ports appear in Audio MIDI Setup and in the Monitor
+- [x] Restart, install the fixed build with the keyboard unplugged, then confirm the device and ports appear and notes reach the Monitor (section 18)
 - [ ] Test with GarageBand and a Web MIDI site in Chrome
 - [ ] Release build: Developer ID signing, notarization, installer package
 - [ ] Find the oldest macOS version MIDIDriverKit supports (the SDK doesn't say; currently targeting 27.0)
