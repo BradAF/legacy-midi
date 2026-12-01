@@ -685,6 +685,70 @@ The section 20 fix should stop the driver from getting stuck in the first place.
 
 ---
 
+## 23. Letting keyboards identify themselves
+
+Until now the driver matched one product ID (0x1031, the DGX-205). Every new model would have
+needed a code change and a new release, even though the driver never relied on anything
+model-specific: it already learned the ports and endpoints from the keyboard's own descriptors.
+
+### How macOS chooses a driver
+
+When a USB device appears, macOS creates a registry entry for the device and for each of its
+interfaces. For each interface it compares the interface's properties against the "personalities"
+(matching dictionaries) that installed drivers register. Each personality has a score, and more
+specific matches score higher. macOS tries the best-scoring driver first. If that driver's
+`Start` fails, it tries the next one.
+
+This is a dictionary comparison done once when the device appears. Nothing scans or waits, so a
+broad rule can't slow anything down or lock anything up.
+
+### Apple's rules for vendor-specific interfaces
+
+Apple's USB matching only accepts certain combinations of keys. For a vendor-specific interface
+(class `0xFF`) the meaning of subclass and protocol is up to the vendor, so they may only be
+matched together with `idVendor`. The DGX-205's MIDI interface reads (from `ioreg` and the
+descriptor bytes in section 4):
+
+```
+bInterfaceClass 0xFF   bInterfaceSubClass 0x00   bInterfaceProtocol 0xFF
+```
+
+The personality is now: `idVendor 1177` + `bInterfaceSubClass 0` + `bInterfaceProtocol 255`. That
+means "any Yamaha vendor-specific interface shaped like the old keyboards' MIDI interface". It's a
+general rule, so any driver that matches a device by exact product ID outranks it.
+
+### The safeguards, inside the driver
+
+1. **Never-claim list** (`kNeverClaim`): product IDs the driver must refuse outright. The check
+   happens before the interface is opened, so those devices aren't touched at all.
+2. **Descriptor check**, already present: the interface must contain a MIDIStreaming header and
+   a usable IN endpoint, or `Start` fails and macOS moves on.
+3. **No leftovers when declining:** the failed-`Start` path now releases the MIDI objects too,
+   using the same helper as `Stop`, so the section 20 cycle can't leave a process behind for a
+   declined device.
+
+Models without a tested entry are named from their own USB product string, e.g.
+"YAMAHA DGX205_3" becomes "DGX205_3".
+
+### The app
+
+- **Device type:** for each Yamaha device, `USBDeviceWatcher` now reads the interfaces from the
+  registry and tells three cases apart:
+  - a vendor-specific interface (needs this driver);
+  - a standard USB-MIDI interface (class 1, subclass 3), which macOS handles itself;
+  - nothing MIDI-like.
+- **Copy Diagnostic Info** (`Diagnostics.swift`): copies a report containing:
+  - app and macOS versions, Mac model, driver status;
+  - vendor and product IDs, device version, and the interfaces;
+  - the raw configuration descriptor.
+
+  The descriptor is read through IOUSBLib's `GetConfigurationDescriptorPtr`. That doesn't open
+  the device, needs no administrator rights, and works even while our driver is using the
+  keyboard. Serial numbers and user or computer names are left out because the report is meant
+  for public GitHub issues.
+
+---
+
 ## Status and next steps
 
 - [x] Inventory of the installed Yamaha software
