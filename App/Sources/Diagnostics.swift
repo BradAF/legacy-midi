@@ -57,9 +57,10 @@ enum Diagnostics {
     }
 
     private static func assessment(_ device: USBDeviceWatcher.Device) -> String {
+        if device.driverAttached { return "working with this driver" }
         switch device.kind {
         case .worksWithoutDriver: return "standard USB-MIDI; macOS supports it without this driver"
-        case .needsThisDriver:    return "Yamaha vendor-specific interface; handled by this driver if its descriptors contain USB-MIDI"
+        case .needsThisDriver:    return "Yamaha vendor-specific interface, but the driver isn't attached (not recognised, or the driver isn't installed or enabled)"
         case .notMIDI:            return "no MIDI interface found"
         }
     }

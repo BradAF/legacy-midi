@@ -79,7 +79,8 @@ struct SetupView: View {
                         .foregroundStyle(.secondary)
                 }
                 ForEach(usb.devices) { device in
-                    KeyboardRow(device: device, driverStatus: driverStatusText)
+                    KeyboardRow(device: device, driverStatus: driverStatusText,
+                                updateWaiting: driver.state == .updateWaitingForReconnect)
                 }
             }
 
@@ -141,6 +142,7 @@ struct SetupView: View {
 struct KeyboardRow: View {
     let device: USBDeviceWatcher.Device
     let driverStatus: String
+    let updateWaiting: Bool
     @State private var copied = false
 
     var body: some View {
@@ -181,6 +183,9 @@ struct KeyboardRow: View {
 
     private var detail: String {
         let id = String(format: "product ID 0x%04X", device.productID)
+        if device.driverAttached && updateWaiting {
+            return "Using the previous driver version until you turn the keyboard off and on · \(id)"
+        }
         if device.driverAttached {
             return device.tested ? "Tested model · \(id)"
                                  : "Untested model: please report whether it works · \(id)"
