@@ -5,6 +5,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import AppKit
 import Foundation
 import Observation
 import SystemExtensions
@@ -30,6 +31,9 @@ final class DriverManager: NSObject {
     /// Set after we've cleared a stuck driver and retried once, so a persistent failure
     /// is reported rather than retried forever.
     private var retriedAfterClearing = false
+    /// True while "Uninstall Legacy MIDI" is running: once the driver is gone, the app
+    /// moves itself to the Trash.
+    private(set) var isUninstallingApp = false
 
     var isInApplicationsFolder: Bool {
         Bundle.main.bundleURL.path.hasPrefix("/Applications/")
@@ -47,6 +51,26 @@ final class DriverManager: NSObject {
     func uninstall() {
         retriedAfterClearing = false
         Task { await clearStuckDriverIfNeeded(then: .deactivate) }
+    }
+
+    /// Removes everything Legacy MIDI added to this Mac: routes, the driver, settings and
+    /// the app itself.
+    func uninstallEverything(midi: MIDIManager) {
+        isUninstallingApp = true
+        midi.removeAllRoutes()
+        uninstall()
+    }
+
+    private func finishAppUninstall() {
+        if let domain = Bundle.main.bundleIdentifier {
+            UserDefaults.standard.removePersistentDomain(forName: domain)
+        }
+        let savedState = FileManager.default.homeDirectoryForCurrentUser
+            .appending(path: "Library/Saved Application State/\(Bundle.main.bundleIdentifier ?? "").savedState")
+        try? FileManager.default.removeItem(at: savedState)
+        NSWorkspace.shared.recycle([Bundle.main.bundleURL]) { _, _ in
+            NSApplication.shared.terminate(nil)
+        }
     }
 
     private func perform(_ kind: Kind) {
@@ -95,6 +119,7 @@ final class DriverManager: NSObject {
             state = .needsRestart
         } else if kind == .deactivate {
             state = .notInstalled
+            if isUninstallingApp { finishAppUninstall() }
         } else {
             state = .enabled
         }
@@ -117,6 +142,14 @@ final class DriverManager: NSObject {
             Task { await clearStuckDriverIfNeeded(then: kind) }
             return
         }
+        // Removing a driver that isn't installed: nothing left to remove, so carry on.
+        if kind == .deactivate, isUninstallingApp,
+           nsError.code == OSSystemExtensionError.Code.extensionNotFound.rawValue {
+            state = .notInstalled
+            finishAppUninstall()
+            return
+        }
+        isUninstallingApp = false
         state = .failed(Self.explain(nsError))
     }
 

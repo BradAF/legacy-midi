@@ -665,6 +665,26 @@ The section 20 fix should stop the driver from getting stuck in the first place.
 
 ---
 
+## 22. Verified clean shutdown, uninstall, icon
+
+**Shutdown verified.** We tested an update with the keyboard on, from 334.23.19 to 334.23.24, which is exactly the case that used to get stuck. It replaced the old version cleanly, with no password prompt and no restart. When the keyboard was turned off, the log showed `stopping` and then `freed` one millisecond later. Afterwards no driver process was running, and `systemextensionsctl list` showed a single version. The driver now uses no resources at all while the keyboard is off.
+
+**Uninstall.** Routes aren't stored in the driver or the app. They are CoreMIDI "thru connections" that MIDIServer (part of macOS) keeps and runs, and they survive restarts. Deleting the app alone would leave them behind, so Setup now has an **Uninstall Legacy MIDI…** button. It:
+- removes this app's routes;
+- deactivates the driver, clearing a stuck copy first if needed;
+- deletes the app's preferences and saved window state;
+- moves the app to the Trash and quits.
+
+**Icon.** `tools/icon/make-icon.swift` draws the icon in code: a MIDI 5-pin DIN connector with "LM", over piano keys. It's rendered at 1024 px and resized with `sips` into `App/Resources/Assets.xcassets/AppIcon.appiconset`. To change the icon, edit the script and re-run it.
+
+**Measured sizes:**
+- App: 1.9 MB on disk.
+- Driver: 129 KB executable.
+- Running app: about 35 MB memory footprint, idle CPU 0%.
+- Driver: only runs while the keyboard is on.
+
+---
+
 ## Status and next steps
 
 - [x] Inventory of the installed Yamaha software
@@ -682,6 +702,8 @@ The section 20 fix should stop the driver from getting stuck in the first place.
 - [x] Driver installs, matches the DGX-205, opens its USB interface and parses its descriptors on real hardware
 - [x] Found and fixed the first crash: the driver must call `IOUserMIDIDevice::StartIO()` itself (section 17)
 - [x] Restart, install the fixed build with the keyboard unplugged, then confirm the device and ports appear and notes reach the Monitor (section 18)
+- [x] Mac -> keyboard (test note) and keyboard -> Mac (Monitor) both work
+- [x] Driver process exits when the keyboard is turned off; updating with the keyboard on works
 - [ ] Test with GarageBand and a Web MIDI site in Chrome
 - [ ] Release build: Developer ID signing, notarization, installer package
 - [ ] Find the oldest macOS version MIDIDriverKit supports (the SDK doesn't say; currently targeting 27.0)

@@ -18,6 +18,7 @@
 		B960BB73B5586320447EC93F /* StuckDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0530DB280C733031126D052A /* StuckDriver.swift */; };
 		BECAC3193AE396086A5D0BAB /* MIDIManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 114A1944D9F0DA609CBD30A9 /* MIDIManager.swift */; };
 		CA618CA884BF0409F8BE2737 /* LegacyMIDIApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20B479B12770182BE228BC2 /* LegacyMIDIApp.swift */; };
+		D8129BE344EE433E81595BDF /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 660505C44CF1D65C74D10842 /* Assets.xcassets */; };
 		F8125A9FC1D1D8E6FA11BB79 /* DriverKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 37AD63099DD3B854508D3832 /* DriverKit.framework */; };
 /* End PBXBuildFile section */
 
@@ -58,6 +59,7 @@
 		37AD63099DD3B854508D3832 /* DriverKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = DriverKit.framework; path = System/Library/Frameworks/DriverKit.framework; sourceTree = SDKROOT; };
 		48F8A23F54A630AC3197AF83 /* Shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shared.xcconfig; sourceTree = "<group>"; };
 		4B553D4AFA58D92420DB5A52 /* USBDeviceWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = USBDeviceWatcher.swift; sourceTree = "<group>"; };
+		660505C44CF1D65C74D10842 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		72F9F08AA28E89C717734604 /* USBDriverKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = USBDriverKit.framework; path = System/Library/Frameworks/USBDriverKit.framework; sourceTree = SDKROOT; };
 		735E452BBF446E4FFE267D8C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		97BAFF9618608C6002F3A2F6 /* LegacyMIDI.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LegacyMIDI.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -80,6 +82,14 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		029FE0766522E95EFE5453F0 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				660505C44CF1D65C74D10842 /* Assets.xcassets */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
 		2A2B79644C167DCB2E0A03DF /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
@@ -143,6 +153,7 @@
 		B5E6500120BFF0B1BBDF3184 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				029FE0766522E95EFE5453F0 /* Resources */,
 				52CCEFF63B446123AD0E532C /* Sources */,
 			);
 			path = App;
@@ -186,6 +197,7 @@
 			buildConfigurationList = 033BB3CEEDA79FDB9B39A14B /* Build configuration list for PBXNativeTarget "LegacyMIDI" */;
 			buildPhases = (
 				896171C27A365B0371FF5CFB /* Sources */,
+				DD499E390A2986B0D9C9C610 /* Resources */,
 				87FABD5352979E30F1584E41 /* Embed Dependencies */,
 			);
 			buildRules = (
@@ -238,6 +250,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		DD499E390A2986B0D9C9C610 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D8129BE344EE433E81595BDF /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		4EDFFDCB6AB1193D64C8AC59 /* Sources */ = {
