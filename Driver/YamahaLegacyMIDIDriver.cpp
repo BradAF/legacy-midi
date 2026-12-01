@@ -36,10 +36,19 @@ namespace {
 
 constexpr uint16_t kYamahaVendorID = 0x0499;
 
-// Friendly names for models we've verified. Anything else falls back to the USB product string.
+// Friendly names for models that have been tested. Any other Yamaha device whose interface
+// contains the USB-MIDI pattern still works; its name comes from its own USB product string.
+// Keep in sync with USBDeviceWatcher.testedModels in the app.
 struct KnownModel { uint16_t productID; const char* name; };
 constexpr KnownModel kKnownModels[] = {
     { 0x1031, "DGX-205" },
+};
+
+// Safeguard: Yamaha product IDs this driver must never claim, even if their descriptors look
+// like USB-MIDI (for example a device that has its own, better driver). Checked before the
+// interface is opened. 0x0000 is a placeholder so the list is never empty.
+constexpr uint16_t kNeverClaim[] = {
+    0x0000,
 };
 
 // Outgoing packet ring: single producer (MIDIServer's real-time thread),
@@ -82,6 +91,16 @@ struct YamahaLegacyMIDIDriver_IVars
     uint32_t                  ringHead;         // written by producer
     uint32_t                  ringTail;         // written by consumer
 };
+
+// The MIDI device and its endpoints hold a reference to the driver, and the driver holds
+// references to them. Dropping ours whenever the driver stops (or fails to start) breaks that
+// cycle so the driver can be freed and its process can exit (BUILD-JOURNAL section 20).
+static void ReleaseMIDIObjects(YamahaLegacyMIDIDriver_IVars* ivars)
+{
+    ivars->sourceCount = 0;
+    for (uint8_t i = 0; i < kMaxCables; ++i) OSSafeReleaseNULL(ivars->sources[i]);
+    OSSafeReleaseNULL(ivars->midiDevice);
+}
 
 // ----------------------------------------------------------------------------
 // Lifecycle
@@ -139,6 +158,8 @@ kern_return_t IMPL(YamahaLegacyMIDIDriver, Start)
 
 fail:
     CloseUSB();
+    if (ivars->midiDevice != nullptr) RemoveObject(ivars->midiDevice);
+    ReleaseMIDIObjects(ivars);
     Stop(provider, SUPERDISPATCH);
     return ret != kIOReturnSuccess ? ret : kIOReturnError;
 }
@@ -152,13 +173,7 @@ kern_return_t IMPL(YamahaLegacyMIDIDriver, Stop)
     if (ivars->midiDevice != nullptr) {
         RemoveObject(ivars->midiDevice);
     }
-    // Break the reference cycle: the MIDI device (and its entities/endpoints) hold a
-    // reference to this driver, and we hold references to them. If we waited for free()
-    // to drop ours, free() would never run, the driver process would never exit, and
-    // macOS could never finish replacing an old version (BUILD-JOURNAL section 20).
-    ivars->sourceCount = 0;
-    for (uint8_t i = 0; i < kMaxCables; ++i) OSSafeReleaseNULL(ivars->sources[i]);
-    OSSafeReleaseNULL(ivars->midiDevice);
+    ReleaseMIDIObjects(ivars);
     return Stop(provider, SUPERDISPATCH);
 }
 
@@ -188,6 +203,26 @@ kern_return_t YamahaLegacyMIDIDriver::OpenUSB(IOService* provider)
     ivars->interface = OSDynamicCast(IOUSBHostInterface, provider);
     if (ivars->interface == nullptr) { Log("provider is not a USB interface"); return kIOReturnNoDevice; }
     ivars->interface->retain();
+
+    // Read the product ID first, so a device on the never-claim list is left untouched.
+    {
+        IOUSBHostDevice* device = nullptr;
+        if (ivars->interface->CopyDevice(&device) == kIOReturnSuccess && device != nullptr) {
+            const IOUSBDeviceDescriptor* dd = device->CopyDeviceDescriptor();
+            if (dd != nullptr) {
+                ivars->productID = USBToHost16(dd->idProduct);
+                IOUSBHostFreeDescriptor(dd);
+            }
+            OSSafeReleaseNULL(device);
+        }
+        for (uint16_t pid : kNeverClaim) {
+            if (pid != 0 && pid == ivars->productID) {
+                Log("product 0x%04x is on the never-claim list; leaving it alone", ivars->productID);
+                OSSafeReleaseNULL(ivars->interface);
+                return kIOReturnUnsupported;
+            }
+        }
+    }
 
     ret = ivars->interface->Open(this, 0, nullptr);
     if (ret != kIOReturnSuccess) {
@@ -226,7 +261,10 @@ kern_return_t YamahaLegacyMIDIDriver::OpenUSB(IOService* provider)
                 if (product != nullptr) {
                     char name[64];
                     CopyASCIIFromStringDescriptor(product, name, sizeof name);
-                    if (name[0] != '\0') strlcpy(ivars->modelName, name, sizeof ivars->modelName);
+                    // "YAMAHA DGX205_3" -> "DGX205_3": the vendor is already shown separately.
+                    const char* shown = name;
+                    if (strncmp(shown, "YAMAHA ", 7) == 0) shown += 7;
+                    if (shown[0] != '\0') strlcpy(ivars->modelName, shown, sizeof ivars->modelName);
                     IOUSBHostFreeDescriptor(product);
                 }
                 IOUSBHostFreeDescriptor(dd);

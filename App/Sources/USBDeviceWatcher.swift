@@ -11,17 +11,46 @@ import Observation
 @MainActor
 @Observable
 final class USBDeviceWatcher {
+    struct Interface: Hashable {
+        let number: Int
+        let interfaceClass: Int
+        let subClass: Int
+        let interfaceProtocol: Int
+        let endpoints: Int
+
+        /// How Yamaha's older keyboards present MIDI; what our driver is offered (Driver/Info.plist).
+        var isYamahaVendorMIDIStyle: Bool { interfaceClass == 0xFF && subClass == 0x00 && interfaceProtocol == 0xFF }
+        /// A standard, class-compliant USB-MIDI interface: macOS handles these by itself.
+        var isStandardMIDI: Bool { interfaceClass == 0x01 && subClass == 0x03 }
+    }
+
+    enum Kind {
+        case needsThisDriver     // has a Yamaha vendor-specific interface our driver may claim
+        case worksWithoutDriver  // standard USB-MIDI: macOS's own driver handles it
+        case notMIDI             // nothing MIDI-like
+    }
+
     struct Device: Identifiable, Hashable {
         let id: UInt64          // I/O Registry entry ID
         let name: String
+        let manufacturer: String
         let productID: Int
-        let supported: Bool
+        let deviceVersion: Int  // bcdDevice
+        let interfaces: [Interface]
         let driverAttached: Bool
+
+        var tested: Bool { USBDeviceWatcher.testedModels[productID] != nil }
+        var kind: Kind {
+            if interfaces.contains(where: \.isStandardMIDI) { return .worksWithoutDriver }
+            if interfaces.contains(where: \.isYamahaVendorMIDIStyle) { return .needsThisDriver }
+            return .notMIDI
+        }
     }
 
-    static let yamahaVendorID = 0x0499
-    /// Keep in sync with idProductArray in Driver/Info.plist.
-    static let supportedProducts: [Int: String] = [
+    nonisolated static let yamahaVendorID = 0x0499
+    /// Models someone has confirmed working. Other Yamaha keyboards may work too: the driver
+    /// checks each device's own descriptors. Keep in sync with kKnownModels in the driver.
+    nonisolated static let testedModels: [Int: String] = [
         0x1031: "DGX-205",
     ]
     static let driverClassName = "YamahaLegacyMIDIDriver"
@@ -79,12 +108,14 @@ final class USBDeviceWatcher {
             var entryID: UInt64 = 0
             IORegistryEntryGetRegistryEntryID(service, &entryID)
             let productID = (Self.property(service, "idProduct") as? Int) ?? 0
-            let name = (Self.property(service, "USB Product Name") as? String)
-                ?? Self.supportedProducts[productID] ?? "Yamaha device"
+            let name = Self.testedModels[productID]
+                ?? (Self.property(service, "USB Product Name") as? String) ?? "Yamaha device"
             found.append(Device(id: entryID,
                                 name: name,
+                                manufacturer: (Self.property(service, "USB Vendor Name") as? String) ?? "",
                                 productID: productID,
-                                supported: Self.supportedProducts[productID] != nil,
+                                deviceVersion: (Self.property(service, "bcdDevice") as? Int) ?? 0,
+                                interfaces: Self.interfaces(of: service),
                                 driverAttached: attached.contains(entryID)))
         }
         devices = found.sorted { $0.name < $1.name }
@@ -104,6 +135,22 @@ final class USBDeviceWatcher {
         let dict = IOServiceMatching("IOUserService") as NSMutableDictionary
         dict[kIOPropertyMatchKey] = ["IOUserClass": driverClassName]
         return dict
+    }
+
+    private static func interfaces(of device: io_service_t) -> [Interface] {
+        var children: io_iterator_t = 0
+        guard IORegistryEntryGetChildIterator(device, kIOServicePlane, &children) == KERN_SUCCESS else { return [] }
+        defer { IOObjectRelease(children) }
+        var result: [Interface] = []
+        while case let child = IOIteratorNext(children), child != 0 {
+            defer { IOObjectRelease(child) }
+            guard IOObjectConformsTo(child, "IOUSBHostInterface") != 0 else { continue }
+            func int(_ key: String) -> Int { (property(child, key) as? Int) ?? -1 }
+            result.append(Interface(number: int("bInterfaceNumber"), interfaceClass: int("bInterfaceClass"),
+                                    subClass: int("bInterfaceSubClass"), interfaceProtocol: int("bInterfaceProtocol"),
+                                    endpoints: int("bNumEndpoints")))
+        }
+        return result.sorted { $0.number < $1.number }
     }
 
     private static func property(_ service: io_service_t, _ key: String) -> Any? {
