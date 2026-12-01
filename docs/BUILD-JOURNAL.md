@@ -611,6 +611,24 @@ The driver's earlier "I/O stopped" / "Failed to wait on host eventlink" lines li
 
 ---
 
+## 19. Sending to the keyboard crashed the driver
+
+Clicking "Play Middle C" played nothing, and the DGX-205 vanished from the app's lists for a moment. The vanishing was the driver crashing and macOS relaunching it.
+
+The crash report (`/Library/Logs/DiagnosticReports/org.legacymidi.yamaha.Driver-….ips`) showed:
+- `EXC_BAD_ACCESS (KERN_PROTECTION_FAILURE)` inside `QueueWriteIfNeeded`.
+- The crash came from the block that `EnqueueOutgoing` dispatches.
+
+"Protection failure" means the memory exists but writing to it isn't allowed.
+
+**Cause:** the output buffer was created with `CreateIOBuffer(kIOMemoryDirectionOut, …)`. The direction is described from the device's side: "Out" means the device only reads this memory. DriverKit takes that literally and maps the buffer into the driver as read-only. Our driver has to write the outgoing packet into it before the device can read it, so the first write crashed.
+
+**Fix:** create it with `kIOMemoryDirectionInOut`, as Apple's USB sample code does. The input buffer was never affected, which is why playing the keyboard into the Mac already worked.
+
+**Also fixed in this build: port names.** The ports appeared as "DGX-205 DGX-205 Source 0". CoreMIDI builds the display name from the device name, the entity (port) name and the endpoint name, and our endpoints had the default names "Source 0" and "Destination 0". The source and destination are now named after the port as well.
+
+---
+
 ## Status and next steps
 
 - [x] Inventory of the installed Yamaha software
