@@ -96,7 +96,7 @@ struct SetupView: View {
 
             Section("Using your keyboard") {
                 Text("GarageBand and other music apps see the keyboard automatically once it shows Ready.")
-                Text("For piano-lesson websites use Chrome, Edge or Firefox. Safari does not support Web MIDI.")
+                Text("For piano-lesson websites, Chrome or Edge work best. Firefox works too, but asks you to install a small \"site permission\" add-on for each website before it can use MIDI. Safari does not support Web MIDI.")
                     .foregroundStyle(.secondary)
             }
 
