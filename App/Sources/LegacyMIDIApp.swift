@@ -114,6 +114,7 @@ struct SetupView: View {
         case .notInstalled:      "not installed"
         case .working(let text): text
         case .needsApproval:     "waiting for approval"
+        case .updateWaitingForReconnect: "updated; previous version still serving the keyboard until it reconnects"
         case .enabled:           "installed and enabled"
         case .needsRestart:      "needs restart"
         case .failed(let why):   "failed: \(why)"
@@ -127,6 +128,10 @@ struct SetupView: View {
         case .working(let text): HStack { ProgressView().controlSize(.small); Text(text) }
         case .needsApproval:     Text("Waiting for your approval in System Settings → General → Login Items & Extensions")
         case .enabled:           Label("Installed and enabled", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+        case .updateWaitingForReconnect:
+            Label("Updated. Turn your keyboard off and on again to start using the new version.",
+                  systemImage: "arrow.triangle.2.circlepath")
+                .foregroundStyle(.orange)
         case .needsRestart:      Text("Restart your Mac to finish")
         case .failed(let why):   Text(why).foregroundStyle(.red)
         }
