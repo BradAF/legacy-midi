@@ -749,6 +749,28 @@ Models without a tested entry are named from their own USB product string, e.g.
 
 ---
 
+## 24. An update waits for the keyboard to reconnect, by design
+
+After installing the build with the new matching rule while the keyboard was on, the app said
+Ready, but `systemextensionsctl list` showed the previous version as
+`[terminating for upgrade via delegate]`. The running driver process came from the previous
+version's folder, and the keyboard's registry entry still showed the old `idProductArray`
+personality.
+
+The sysextd log shows this isn't a failure: the new version reached `activated_enabled`
+straight away. macOS **does not stop a driver that's serving a device** just because a newer
+version arrived. The old version keeps working until its device goes away; then the new
+version matches when the device comes back. The earlier "stuck" episodes were this same waiting
+state, except that the old process never exited (section 20), so the wait never ended.
+
+The app now shows this case as its own status ("Updated. Turn your keyboard off and on again to
+start using the new version."), checking every few seconds until the old version has gone. It
+uses the same detection as the stuck-driver safety net: a terminating version whose process is
+still running. Clicking Install Driver again in this state still works: the safety net ends the
+old process (after a password prompt) and the new version takes over immediately.
+
+---
+
 ## Status and next steps
 
 - [x] Inventory of the installed Yamaha software
