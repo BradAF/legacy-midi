@@ -99,6 +99,7 @@ bool YamahaLegacyMIDIDriver::init()
 
 void YamahaLegacyMIDIDriver::free()
 {
+    Log("freed");  // if this never appears after "stopping", something is still holding the driver
     if (ivars != nullptr) {
         CloseUSB();
         for (uint8_t i = 0; i < kMaxCables; ++i) OSSafeReleaseNULL(ivars->sources[i]);
@@ -151,6 +152,13 @@ kern_return_t IMPL(YamahaLegacyMIDIDriver, Stop)
     if (ivars->midiDevice != nullptr) {
         RemoveObject(ivars->midiDevice);
     }
+    // Break the reference cycle: the MIDI device (and its entities/endpoints) hold a
+    // reference to this driver, and we hold references to them. If we waited for free()
+    // to drop ours, free() would never run, the driver process would never exit, and
+    // macOS could never finish replacing an old version (BUILD-JOURNAL section 20).
+    ivars->sourceCount = 0;
+    for (uint8_t i = 0; i < kMaxCables; ++i) OSSafeReleaseNULL(ivars->sources[i]);
+    OSSafeReleaseNULL(ivars->midiDevice);
     return Stop(provider, SUPERDISPATCH);
 }
 
