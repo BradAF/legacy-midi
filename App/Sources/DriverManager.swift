@@ -27,6 +27,9 @@ final class DriverManager: NSObject {
 
     private enum Kind { case activate, deactivate, properties }
     private var pending: [ObjectIdentifier: Kind] = [:]
+    /// Set after we've cleared a stuck driver and retried once, so a persistent failure
+    /// is reported rather than retried forever.
+    private var retriedAfterClearing = false
 
     var isInApplicationsFolder: Bool {
         Bundle.main.bundleURL.path.hasPrefix("/Applications/")
@@ -37,13 +40,47 @@ final class DriverManager: NSObject {
     }
 
     func install() {
-        state = .working("Installing driver…")
-        submit(.activationRequest(forExtensionWithIdentifier: driverIdentifier, queue: .main), as: .activate)
+        retriedAfterClearing = false
+        Task { await clearStuckDriverIfNeeded(then: .activate) }
     }
 
     func uninstall() {
-        state = .working("Removing driver…")
-        submit(.deactivationRequest(forExtensionWithIdentifier: driverIdentifier, queue: .main), as: .deactivate)
+        retriedAfterClearing = false
+        Task { await clearStuckDriverIfNeeded(then: .deactivate) }
+    }
+
+    private func perform(_ kind: Kind) {
+        switch kind {
+        case .activate:
+            state = .working("Installing driver…")
+            submit(.activationRequest(forExtensionWithIdentifier: driverIdentifier, queue: .main), as: .activate)
+        case .deactivate:
+            state = .working("Removing driver…")
+            submit(.deactivationRequest(forExtensionWithIdentifier: driverIdentifier, queue: .main), as: .deactivate)
+        case .properties:
+            refresh()
+        }
+    }
+
+    /// If an older driver version is stuck shutting down, macOS rejects every install or
+    /// removal until it's gone. End its process first (password prompt), then carry on.
+    private func clearStuckDriverIfNeeded(then kind: Kind) async {
+        let id = driverIdentifier
+        let finding = await Task.detached { StuckDriver.detect(driverIdentifier: id) }.value
+        if let finding, !finding.processIDs.isEmpty {
+            state = .working("Stopping an old copy of the driver that didn't shut down…")
+            switch await StuckDriver.clear(finding.processIDs) {
+            case .success:
+                break
+            case .cancelled:
+                state = .failed("An old copy of the driver is still running, so macOS won't change anything until it's stopped. Click again and enter your password, or restart your Mac.")
+                return
+            case .failed(let message):
+                state = .failed("Couldn't stop the old driver (\(message)). Restarting your Mac will clear it.")
+                return
+            }
+        }
+        perform(kind)
     }
 
     private func submit(_ request: OSSystemExtensionRequest, as kind: Kind) {
@@ -70,9 +107,17 @@ final class DriverManager: NSObject {
         // For an install or removal it's a real failure and must be shown, not hidden.
         if kind == .properties {
             state = .notInstalled
-        } else {
-            state = .failed(Self.explain(nsError))
+            return
         }
+        // Error 4 almost always means an old version is stuck. Clear it and retry once.
+        if let kind, nsError.domain == OSSystemExtensionErrorDomain,
+           nsError.code == OSSystemExtensionError.Code.extensionNotFound.rawValue,
+           !retriedAfterClearing {
+            retriedAfterClearing = true
+            Task { await clearStuckDriverIfNeeded(then: kind) }
+            return
+        }
+        state = .failed(Self.explain(nsError))
     }
 
     fileprivate func found(_ request: ObjectIdentifier, enabled: Bool, awaitingApproval: Bool) {
@@ -99,7 +144,7 @@ final class DriverManager: NSObject {
         case .requestCanceled, .authorizationRequired:
             return "The request was cancelled or not approved."
         case .extensionNotFound:
-            return "macOS couldn't install the driver. This usually means a previous version is still being removed: unplug the keyboard, restart your Mac, then click Install Driver again. (error \(error.code))"
+            return "macOS is still finishing the removal of a previous driver version. Turn the keyboard off and try again; if it keeps happening, restart your Mac. (error \(error.code))"
         default:
             return "\(error.localizedDescription) (error \(error.code))"
         }
