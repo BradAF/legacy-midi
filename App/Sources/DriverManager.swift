@@ -19,6 +19,9 @@ final class DriverManager: NSObject {
         case working(String)
         case needsApproval
         case enabled
+        /// The new version is installed, but macOS keeps the previous version running until the
+        /// keyboard it's serving goes away. Turning the keyboard off and on completes the switch.
+        case updateWaitingForReconnect
         case needsRestart
         case failed(String)
     }
@@ -122,6 +125,27 @@ final class DriverManager: NSObject {
             if isUninstallingApp { finishAppUninstall() }
         } else {
             state = .enabled
+            checkForWaitingUpdate()
+        }
+    }
+
+    /// macOS doesn't stop a driver that's in use, so after an update the previous version keeps
+    /// serving the keyboard until it's turned off. Say so instead of showing a plain "enabled".
+    private func checkForWaitingUpdate() {
+        let id = driverIdentifier
+        Task {
+            // Poll every few seconds until the old version has gone, then show "enabled".
+            while state == .enabled || state == .updateWaitingForReconnect {
+                let finding = await Task.detached { StuckDriver.detect(driverIdentifier: id) }.value
+                let waiting = !(finding?.processIDs.isEmpty ?? true)
+                if waiting {
+                    state = .updateWaitingForReconnect
+                } else {
+                    if state == .updateWaitingForReconnect { state = .enabled }
+                    return
+                }
+                try? await Task.sleep(for: .seconds(3))
+            }
         }
     }
 
@@ -157,6 +181,7 @@ final class DriverManager: NSObject {
         pending.removeValue(forKey: request)
         if enabled {
             state = .enabled
+            checkForWaitingUpdate()
         } else if awaitingApproval {
             state = .needsApproval
         } else {
