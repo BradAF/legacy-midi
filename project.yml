@@ -14,6 +14,7 @@ targets:
     deploymentTarget: "27.0"
     sources:
       - App/Sources
+      - App/Resources
     settings:
       base:
         PRODUCT_NAME: Legacy MIDI
@@ -22,6 +23,7 @@ targets:
         ENABLE_HARDENED_RUNTIME: YES
         SWIFT_VERSION: "6.0"
         GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_CFBundleDisplayName: Legacy MIDI
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.music
         INFOPLIST_KEY_NSHumanReadableCopyright: "Open source under the MIT License"

@@ -15,7 +15,7 @@ struct LegacyMIDIApp: App {
         Window("Legacy MIDI for Yamaha Keyboards", id: "main") {
             TabView {
                 Tab("Setup", systemImage: "puzzlepiece.extension") {
-                    SetupView(driver: driver, usb: usb, oldDriver: oldDriver)
+                    SetupView(driver: driver, usb: usb, oldDriver: oldDriver, midi: midi)
                 }
                 Tab("Monitor", systemImage: "waveform") {
                     MonitorView(midi: midi)
@@ -37,6 +37,8 @@ struct SetupView: View {
     let driver: DriverManager
     let usb: USBDeviceWatcher
     let oldDriver: OldYamahaDriver
+    let midi: MIDIManager
+    @State private var confirmUninstall = false
 
     var body: some View {
         Form {
@@ -97,8 +99,23 @@ struct SetupView: View {
                 Text("For piano-lesson websites use Chrome, Edge or Firefox. Safari does not support Web MIDI.")
                     .foregroundStyle(.secondary)
             }
+
+            Section("Uninstall") {
+                HStack {
+                    Text("Removes the driver, your routes and settings, then moves this app to the Trash.")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Uninstall Legacy MIDI…", role: .destructive) { confirmUninstall = true }
+                        .disabled(driver.isUninstallingApp)
+                }
+            }
         }
         .formStyle(.grouped)
+        .confirmationDialog("Uninstall Legacy MIDI?", isPresented: $confirmUninstall) {
+            Button("Uninstall", role: .destructive) { driver.uninstallEverything(midi: midi) }
+        } message: {
+            Text("Your Yamaha keyboard will stop working with this Mac until you install Legacy MIDI again.")
+        }
     }
 
     @ViewBuilder private var driverStatus: some View {

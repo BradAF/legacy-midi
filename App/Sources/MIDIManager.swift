@@ -150,6 +150,13 @@ final class MIDIManager {
         loadRoutes()
     }
 
+    /// Removes every route this app created (used when uninstalling).
+    func removeAllRoutes() {
+        loadRoutes()
+        for route in routes { MIDIThruConnectionDispose(route.id) }
+        loadRoutes()
+    }
+
     func removeRoute(_ route: Route) {
         MIDIThruConnectionDispose(route.id)
         loadRoutes()
