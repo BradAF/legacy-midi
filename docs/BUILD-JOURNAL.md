@@ -649,6 +649,22 @@ That is why upgrades got stuck:
 
 ---
 
+## 21. A safety net for a stuck driver
+
+The section 20 fix should stop the driver from getting stuck in the first place. But a crash, or a future bug, could still leave an old driver process running, and a person shouldn't need a restart or Terminal to fix that. Running `sudo kill -9 <pid>` on the leftover process cleared the stuck state immediately. The upgrade finished and the keyboard worked without a restart. So the app now does the same thing itself (`App/Sources/StuckDriver.swift`).
+
+1. **Detect** (no password needed):
+   - `systemextensionsctl list` shows whether any version of our driver is `[terminating …]`.
+   - The app lists running processes (`proc_listallpids` + `proc_pidpath`) and keeps the ones whose executable lives in `/Library/SystemExtensions/<UUID>/org.legacymidi.yamaha.Driver.dext/`.
+   - It reads each one's build number from the `Info.plist` beside it. A process whose version is the terminating one, or whose files are already gone, is the stuck one.
+2. **Clear:** the app runs `kill -9` on only those processes, as administrator, using macOS's standard password dialog. It's the same mechanism used to remove Yamaha's old driver (`AdminShell`).
+3. **Retry:**
+   - Install Driver and Remove Driver run the check first.
+   - If macOS still answers with error 4, the app clears and retries once.
+   - If the person cancels the password prompt, the app explains why the step matters.
+
+---
+
 ## Status and next steps
 
 - [x] Inventory of the installed Yamaha software
