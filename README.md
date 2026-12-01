@@ -27,7 +27,7 @@ The released app is signed and notarized by Apple, which is required for macOS t
 
 ### Web lessons
 
-Piano-lesson websites use **Web MIDI**. Safari doesn't support Web MIDI, so use **Chrome**, **Edge** or **Firefox**.
+Piano-lesson websites use **Web MIDI**. Safari doesn't support Web MIDI, so use **Chrome** or **Edge**. Firefox also works, but first asks you to install a small "site permission" add-on for each website: that is how Firefox asks permission for MIDI, and declining it is fine if you use Chrome or Edge instead.
 
 ### Removing Yamaha's old software (optional, after this works)
 
