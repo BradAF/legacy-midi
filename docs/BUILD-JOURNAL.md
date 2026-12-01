@@ -629,6 +629,26 @@ The crash report (`/Library/Logs/DiagnosticReports/org.legacymidi.yamaha.Driver-
 
 ---
 
+## 20. Why the driver kept getting "stuck"
+
+A DriverKit driver should only run while its device is present. macOS launches the driver process when the keyboard is plugged in and turned on, and ends it when the keyboard goes away. Nothing should keep running when the keyboard is off.
+
+Ours didn't stop. After the keyboard was unplugged at 23:17:27, the log showed `stopping`, `Calling StopIO on device 2`, `IOUserMIDIDriverUserClient disconnected`, and then nothing. The driver process (pid 1888) was still alive minutes later. `ioreg` showed that the driver's service object was gone, but its host process (`IOUserServer(org.legacymidi.yamaha.Driver-…)`, retain 10) was still there.
+
+That is why upgrades got stuck:
+1. `systemextensionsctl` showed the old version as `terminating for upgrade via delegate`. macOS waits for the old process to exit before switching versions, and it never did.
+2. kernelmanagerd kept matching the keyboard to the *old* version. Its files were already being removed, so the launch failed with `Exec format error`.
+3. The keyboard stayed on "Waiting for driver" until a restart killed the old process.
+
+**Cause: a reference cycle.**
+- `IOUserMIDIDevice::Create(this, …)` makes the MIDI device keep a reference to the driver that owns it.
+- The driver kept references to the device and its sources, and released them only in `free()`.
+- `free()` only runs once nothing references the driver, which can't happen while the device still does. So the process never exited.
+
+**Fix:** `Stop()` now releases the device and sources itself, right after `RemoveObject()`. `free()` now logs `freed`, so the logs show directly whether the driver really went away.
+
+---
+
 ## Status and next steps
 
 - [x] Inventory of the installed Yamaha software
