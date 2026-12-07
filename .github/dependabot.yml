@@ -1,0 +1,19 @@
+# Dependabot opens pull requests when the GitHub Actions used by the workflows have new
+# versions. CI runs on each one; merge it when it passes.
+#
+# The project has no third-party code libraries (only Apple's SDKs, which arrive with Xcode),
+# so GitHub Actions are the only dependency a bot can update. If a Swift package dependency is
+# ever added to Packages/LegacyMIDICore/Package.swift, add a "swift" entry here as well.
+
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+    labels: [dependencies]

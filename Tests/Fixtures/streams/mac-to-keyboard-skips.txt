@@ -1,0 +1,6 @@
+# Mac -> keyboard: messages with no MIDI 1.0 byte equivalent, or for a group the device
+# doesn't have, are dropped; System and two-byte channel messages are encoded correctly.
+direction: ump-to-usb
+cables: 1
+input: 20D13000 10F20102 10F80000 00000000 40903C00 FFFF0000 21903C64
+expect: 0d d1 30 00 03 f2 01 02 0f f8 00 00

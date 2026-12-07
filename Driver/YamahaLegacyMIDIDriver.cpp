@@ -8,7 +8,7 @@
 //   apps --> MIDIServer --> destination IOBlock (real-time thread) --> UMPToUSBMIDI
 //        --> lock-free ring buffer --> QueueWriteIfNeeded() --(USB bulk OUT)--> keyboard
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <os/log.h>
 #include <stdio.h>
@@ -26,6 +26,7 @@
 
 #include "YamahaLegacyMIDIDriver.h"
 #include "../Shared/LegacyMIDIProtocol.h"
+#include "../Shared/YamahaModels.h"
 
 #define LOG_PREFIX "YamahaLegacyMIDI: "
 #define Log(fmt, ...) os_log(OS_LOG_DEFAULT, LOG_PREFIX fmt, ##__VA_ARGS__)
@@ -33,23 +34,6 @@
 using namespace legacymidi;
 
 namespace {
-
-constexpr uint16_t kYamahaVendorID = 0x0499;
-
-// Friendly names for models that have been tested. Any other Yamaha device whose interface
-// contains the USB-MIDI pattern still works; its name comes from its own USB product string.
-// Keep in sync with USBDeviceWatcher.testedModels in the app.
-struct KnownModel { uint16_t productID; const char* name; };
-constexpr KnownModel kKnownModels[] = {
-    { 0x1031, "DGX-205" },
-};
-
-// Safeguard: Yamaha product IDs this driver must never claim, even if their descriptors look
-// like USB-MIDI (for example a device that has its own, better driver). Checked before the
-// interface is opened. 0x0000 is a placeholder so the list is never empty.
-constexpr uint16_t kNeverClaim[] = {
-    0x0000,
-};
 
 // Outgoing packet ring: single producer (MIDIServer's real-time thread),
 // single consumer (the driver's default dispatch queue).
@@ -92,9 +76,9 @@ struct YamahaLegacyMIDIDriver_IVars
     uint32_t                  ringTail;         // written by consumer
 };
 
-// The MIDI device and its endpoints hold a reference to the driver, and the driver holds
-// references to them. Dropping ours whenever the driver stops (or fails to start) breaks that
-// cycle so the driver can be freed and its process can exit (BUILD-JOURNAL section 20).
+// The MIDI device and its endpoints retain the driver, and the driver retains them. Release
+// ours whenever the driver stops or fails to start; otherwise free() never runs, the driver
+// process never exits, and macOS cannot finish replacing it during an update.
 static void ReleaseMIDIObjects(YamahaLegacyMIDIDriver_IVars* ivars)
 {
     ivars->sourceCount = 0;
@@ -118,7 +102,7 @@ bool YamahaLegacyMIDIDriver::init()
 
 void YamahaLegacyMIDIDriver::free()
 {
-    Log("freed");  // if this never appears after "stopping", something is still holding the driver
+    Log("freed");  // missing after "stopping" means something still retains the driver
     if (ivars != nullptr) {
         CloseUSB();
         for (uint8_t i = 0; i < kMaxCables; ++i) OSSafeReleaseNULL(ivars->sources[i]);
@@ -215,12 +199,10 @@ kern_return_t YamahaLegacyMIDIDriver::OpenUSB(IOService* provider)
             }
             OSSafeReleaseNULL(device);
         }
-        for (uint16_t pid : kNeverClaim) {
-            if (pid != 0 && pid == ivars->productID) {
-                Log("product 0x%04x is on the never-claim list; leaving it alone", ivars->productID);
-                OSSafeReleaseNULL(ivars->interface);
-                return kIOReturnUnsupported;
-            }
+        if (IsNeverClaim(ivars->productID)) {
+            Log("product 0x%04x is on the never-claim list; leaving it alone", ivars->productID);
+            OSSafeReleaseNULL(ivars->interface);
+            return kIOReturnUnsupported;
         }
     }
 
@@ -231,9 +213,8 @@ kern_return_t YamahaLegacyMIDIDriver::OpenUSB(IOService* provider)
         return ret;
     }
 
-    // Read and check the descriptors. We only accept the interface if it contains the
-    // standard MIDIStreaming header and a bulk/interrupt IN endpoint, exactly the pattern
-    // observed on the DGX-205. This protects against matching a different kind of device.
+    // Only claim the interface if its descriptors describe USB-MIDI (or a quirk says to
+    // assume so). Info.plist matches broadly; this is what keeps other devices safe.
     {
         const IOUSBConfigurationDescriptor* config = ivars->interface->CopyConfigurationDescriptor();
         if (config == nullptr) { Log("no configuration descriptor"); return kIOReturnNoResources; }
@@ -241,7 +222,8 @@ kern_return_t YamahaLegacyMIDIDriver::OpenUSB(IOService* provider)
         const uint8_t ifaceNumber = iface != nullptr ? iface->bInterfaceNumber : 0;
         const bool parsed = ParseMIDIInterface(reinterpret_cast<const uint8_t*>(config),
                                                USBToHost16(config->wTotalLength), ifaceNumber,
-                                               &ivars->usbInfo);
+                                               &ivars->usbInfo,
+                                               (QuirksFor(ivars->productID) & kQuirkNoClassDescriptors) != 0);
         IOUSBHostFreeDescriptor(config);
         if (!parsed || !ivars->usbInfo.usable()) {
             Log("interface %u is not a USB-MIDI style interface; not claiming it", ifaceNumber);
@@ -249,40 +231,31 @@ kern_return_t YamahaLegacyMIDIDriver::OpenUSB(IOService* provider)
         }
     }
 
-    // Identify the model.
+    // Name the device.
     {
+        char productString[64] = {};
         IOUSBHostDevice* device = nullptr;
-        strlcpy(ivars->modelName, "Yamaha USB-MIDI", sizeof ivars->modelName);
         if (ivars->interface->CopyDevice(&device) == kIOReturnSuccess && device != nullptr) {
             const IOUSBDeviceDescriptor* dd = device->CopyDeviceDescriptor();
             if (dd != nullptr) {
-                ivars->productID = USBToHost16(dd->idProduct);
                 const IOUSBStringDescriptor* product = dd->iProduct ? device->CopyStringDescriptor(dd->iProduct) : nullptr;
                 if (product != nullptr) {
-                    char name[64];
-                    CopyASCIIFromStringDescriptor(product, name, sizeof name);
-                    // "YAMAHA DGX205_3" -> "DGX205_3": the vendor is already shown separately.
-                    const char* shown = name;
-                    if (strncmp(shown, "YAMAHA ", 7) == 0) shown += 7;
-                    if (shown[0] != '\0') strlcpy(ivars->modelName, shown, sizeof ivars->modelName);
+                    CopyASCIIFromStringDescriptor(product, productString, sizeof productString);
                     IOUSBHostFreeDescriptor(product);
                 }
                 IOUSBHostFreeDescriptor(dd);
             }
             OSSafeReleaseNULL(device);
         }
-        for (const KnownModel& m : kKnownModels) {
-            if (m.productID == ivars->productID) strlcpy(ivars->modelName, m.name, sizeof ivars->modelName);
-        }
+        DisplayNameFor(ivars->productID, productString, ivars->modelName, sizeof ivars->modelName);
     }
 
     // Pipes and buffers.
     ret = ivars->interface->CopyPipe(ivars->usbInfo.inEndpoint, &ivars->inPipe);
     if (ret != kIOReturnSuccess) { Log("CopyPipe(IN) failed: 0x%x", ret); return ret; }
 
-    // Request exactly one max-size packet per read. The keyboard always sends full,
-    // zero-padded 64-byte packets, so a larger request would wait for several packets
-    // before completing and add latency to every note.
+    // Read one max-size packet at a time. These devices send full, zero-padded packets, so a
+    // larger request would wait for several packets and add latency to every note.
     ret = ivars->interface->CreateIOBuffer(kIOMemoryDirectionIn, ivars->usbInfo.inMaxPacket, &ivars->inBuffer);
     if (ret != kIOReturnSuccess) { Log("CreateIOBuffer(IN) failed: 0x%x", ret); return ret; }
     ret = CreateActionReadComplete(0, &ivars->readAction);
@@ -358,8 +331,8 @@ kern_return_t YamahaLegacyMIDIDriver::CreateMIDIObjects()
         if (numSources) {
             OSSharedPtr<IOUserMIDISource> source = entity->GetSource(0);
             if (source) {
-                // Without an explicit name the endpoint is called "Source 0", and CoreMIDI
-                // shows "DGX-205 DGX-205 Source 0". Matching names collapse to "DGX-205".
+                // CoreMIDI builds display names from device + entity + endpoint names; giving the
+                // endpoint the entity's name avoids "DGX-205 DGX-205 Source 0".
                 source->SetName(entityName.get());
                 ivars->sources[port] = source.detach();
                 ivars->sourceCount = port + 1;
@@ -397,10 +370,8 @@ kern_return_t YamahaLegacyMIDIDriver::StartIO(OSArray* deviceList)
     kern_return_t ret = super::StartIO(deviceList);
     if (ret != kIOReturnSuccess) return ret;
 
-    // The driver must start each of its devices itself. IOUserMIDIDevice::StartIO() maps the
-    // device's shared I/O buffers; MIDIServer asks for them immediately afterwards
-    // (_RegisterIOThread). The base IOUserMIDIDriver::StartIO() does nothing, so skipping this
-    // call left the buffers unmapped and crashed the driver (see BUILD-JOURNAL section 17).
+    // IOUserMIDIDriver::StartIO() does not start the driver's devices. IOUserMIDIDevice::StartIO()
+    // maps the shared I/O buffers that MIDIServer requests next; without it the driver crashes.
     if (ivars->midiDevice != nullptr) {
         ret = ivars->midiDevice->StartIO();
         if (ret != kIOReturnSuccess) {

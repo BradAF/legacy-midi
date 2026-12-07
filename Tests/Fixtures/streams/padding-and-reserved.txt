@@ -1,0 +1,4 @@
+# Zero padding and reserved CINs (0x0, 0x1) produce nothing.
+direction: usb-to-ump
+input: 00 00 00 00 01 12 34 56 00 00 00 00
+expect: none

@@ -1,58 +1,30 @@
 // USBDeviceWatcher.swift
-// Watches the I/O Registry (the same data `ioreg` prints) for Yamaha USB devices, and
-// reports whether our driver is attached to each one.
+// Watches the I/O Registry for Yamaha USB devices and reports whether the driver is attached
+// to each.
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 import Foundation
 import IOKit
+import LegacyMIDICore
 import Observation
 
 @MainActor
 @Observable
 final class USBDeviceWatcher {
-    struct Interface: Hashable {
-        let number: Int
-        let interfaceClass: Int
-        let subClass: Int
-        let interfaceProtocol: Int
-        let endpoints: Int
-
-        /// How Yamaha's older keyboards present MIDI; what our driver is offered (Driver/Info.plist).
-        var isYamahaVendorMIDIStyle: Bool { interfaceClass == 0xFF && subClass == 0x00 && interfaceProtocol == 0xFF }
-        /// A standard, class-compliant USB-MIDI interface: macOS handles these by itself.
-        var isStandardMIDI: Bool { interfaceClass == 0x01 && subClass == 0x03 }
-    }
-
-    enum Kind {
-        case needsThisDriver     // has a Yamaha vendor-specific interface our driver may claim
-        case worksWithoutDriver  // standard USB-MIDI: macOS's own driver handles it
-        case notMIDI             // nothing MIDI-like
-    }
-
     struct Device: Identifiable, Hashable {
         let id: UInt64          // I/O Registry entry ID
         let name: String
         let manufacturer: String
         let productID: Int
         let deviceVersion: Int  // bcdDevice
-        let interfaces: [Interface]
+        let interfaces: [USBInterfaceSummary]
         let driverAttached: Bool
 
-        var tested: Bool { USBDeviceWatcher.testedModels[productID] != nil }
-        var kind: Kind {
-            if interfaces.contains(where: \.isStandardMIDI) { return .worksWithoutDriver }
-            if interfaces.contains(where: \.isYamahaVendorMIDIStyle) { return .needsThisDriver }
-            return .notMIDI
-        }
+        var tested: Bool { YamahaModels.tested[productID] != nil }
+        var kind: USBDeviceKind { USBDeviceKind(interfaces: interfaces) }
     }
 
-    nonisolated static let yamahaVendorID = 0x0499
-    /// Models someone has confirmed working. Other Yamaha keyboards may work too: the driver
-    /// checks each device's own descriptors. Keep in sync with kKnownModels in the driver.
-    nonisolated static let testedModels: [Int: String] = [
-        0x1031: "DGX-205",
-    ]
     static let driverClassName = "YamahaLegacyMIDIDriver"
 
     private(set) var devices: [Device] = []
@@ -108,7 +80,7 @@ final class USBDeviceWatcher {
             var entryID: UInt64 = 0
             IORegistryEntryGetRegistryEntryID(service, &entryID)
             let productID = (Self.property(service, "idProduct") as? Int) ?? 0
-            let name = Self.testedModels[productID]
+            let name = YamahaModels.tested[productID]
                 ?? (Self.property(service, "USB Product Name") as? String) ?? "Yamaha device"
             found.append(Device(id: entryID,
                                 name: name,
@@ -124,10 +96,9 @@ final class USBDeviceWatcher {
     // MARK: - Helpers
 
     private static func yamahaMatching() -> CFDictionary {
-        // A bare "idVendor" key only works in driver matching (Info.plist personalities).
-        // When an app looks devices up, properties must go inside IOPropertyMatch.
+        // Outside driver personalities, properties must be matched through IOPropertyMatch.
         let dict = IOServiceMatching("IOUSBHostDevice") as NSMutableDictionary
-        dict[kIOPropertyMatchKey] = ["idVendor": yamahaVendorID]
+        dict[kIOPropertyMatchKey] = ["idVendor": YamahaModels.vendorID]
         return dict
     }
 
@@ -137,18 +108,18 @@ final class USBDeviceWatcher {
         return dict
     }
 
-    private static func interfaces(of device: io_service_t) -> [Interface] {
+    private static func interfaces(of device: io_service_t) -> [USBInterfaceSummary] {
         var children: io_iterator_t = 0
         guard IORegistryEntryGetChildIterator(device, kIOServicePlane, &children) == KERN_SUCCESS else { return [] }
         defer { IOObjectRelease(children) }
-        var result: [Interface] = []
+        var result: [USBInterfaceSummary] = []
         while case let child = IOIteratorNext(children), child != 0 {
             defer { IOObjectRelease(child) }
             guard IOObjectConformsTo(child, "IOUSBHostInterface") != 0 else { continue }
             func int(_ key: String) -> Int { (property(child, key) as? Int) ?? -1 }
-            result.append(Interface(number: int("bInterfaceNumber"), interfaceClass: int("bInterfaceClass"),
-                                    subClass: int("bInterfaceSubClass"), interfaceProtocol: int("bInterfaceProtocol"),
-                                    endpoints: int("bNumEndpoints")))
+            result.append(USBInterfaceSummary(number: int("bInterfaceNumber"), interfaceClass: int("bInterfaceClass"),
+                                              subClass: int("bInterfaceSubClass"), interfaceProtocol: int("bInterfaceProtocol"),
+                                              endpoints: int("bNumEndpoints")))
         }
         return result.sorted { $0.number < $1.number }
     }

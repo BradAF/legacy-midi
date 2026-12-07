@@ -1,15 +1,12 @@
 // MIDIManager.swift
-// Everything the app does with CoreMIDI:
-//   - lists MIDI sources (inputs) and destinations (outputs)
-//   - routing: persistent "thru connections" that forward one port to another. macOS keeps
-//     these running even when this app is closed, replacing the old Yamaha USB-MIDI Patch panel.
-//   - a monitor that shows messages arriving from a chosen source
-//   - a test note sent to a chosen destination (to check the Mac -> keyboard direction)
+// CoreMIDI access: endpoint lists, the monitor, the test note, and routes. Routes are CoreMIDI
+// thru connections owned by MIDIServer, so they keep working after the app quits.
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 import CoreMIDI
 import Foundation
+import LegacyMIDICore
 import Observation
 
 @MainActor
@@ -56,8 +53,8 @@ final class MIDIManager {
         connect()
     }
 
-    /// Connects to MIDIServer. If MIDIServer isn't available (it may be restarting), keep
-    /// retrying every two seconds rather than leaving the app permanently disconnected.
+    /// Connects to MIDIServer, retrying every two seconds while it is unavailable (for example
+    /// while it restarts).
     private func connect() {
         var status = MIDIClientCreateWithBlock("Legacy MIDI" as CFString, &client, Self.makeNotifyBlock(self))
         if status == noErr {
@@ -82,10 +79,9 @@ final class MIDIManager {
         reload()
     }
 
-    // CoreMIDI calls these blocks on its own threads, not the main thread. A closure written
-    // inside this @MainActor class would be treated as main-thread code, and Swift 6 stops the
-    // app the moment it runs anywhere else. Building them in nonisolated functions avoids that;
-    // they hop to the main thread themselves before touching any state.
+    // CoreMIDI calls these blocks on its own threads. They are created in nonisolated functions so
+    // Swift doesn't infer main-actor isolation (which traps off the main thread); they hop to the
+    // main actor before touching state.
     nonisolated private static func makeNotifyBlock(_ owner: MIDIManager) -> MIDINotifyBlock {
         { [weak owner] _ in
             Task { @MainActor in owner?.reload() }
@@ -199,7 +195,7 @@ final class MIDIManager {
 
     func clearMonitor() { monitorLines.removeAll() }
 
-    private func append(_ lines: [(text: String, isClockOrSensing: Bool)]) {
+    private func append(_ lines: [MIDIText.Line]) {
         let now = Date()
         for line in lines where showClockAndSensing || !line.isClockOrSensing {
             monitorLines.append(MonitorLine(time: now, text: line.text))
@@ -207,23 +203,15 @@ final class MIDIManager {
         if monitorLines.count > 500 { monitorLines.removeFirst(monitorLines.count - 500) }
     }
 
-    /// Runs on CoreMIDI's thread: turn raw UMP words into readable text.
-    nonisolated private static func describe(_ list: UnsafePointer<MIDIEventList>) -> [(text: String, isClockOrSensing: Bool)] {
-        var out: [(String, Bool)] = []
+    /// Runs on CoreMIDI's thread.
+    nonisolated private static func describe(_ list: UnsafePointer<MIDIEventList>) -> [MIDIText.Line] {
+        var words: [UInt32] = []
         for packet in list.unsafeSequence() {
             var p = packet.pointee
             let count = Int(p.wordCount)
-            let words: [UInt32] = withUnsafeBytes(of: &p.words) { Array($0.bindMemory(to: UInt32.self).prefix(count)) }
-            var i = 0
-            while i < words.count {
-                let w = words[i]
-                let type = w >> 28
-                let size = [1, 1, 1, 2, 2, 4, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4][Int(type)]
-                out.append(MIDIText.describe(word: w))
-                i += size
-            }
+            words += withUnsafeBytes(of: &p.words) { Array($0.bindMemory(to: UInt32.self).prefix(count)) }
         }
-        return out
+        return MIDIText.describe(words: words)
     }
 
     // MARK: - Test note
@@ -244,47 +232,5 @@ final class MIDIManager {
         }
         let status = MIDISendEventList(outputPort, destination.ref, &list)
         lastError = status == noErr ? nil : "Sending failed (\(status))."
-    }
-}
-
-/// Human-readable names for MIDI 1.0 messages carried in UMP.
-enum MIDIText {
-    static let noteNames = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
-
-    static func note(_ n: UInt32) -> String { "\(noteNames[Int(n % 12)])\(Int(n / 12) - 1)" }
-
-    static func describe(word w: UInt32) -> (String, Bool) {
-        let type = w >> 28
-        let status = (w >> 16) & 0xFF
-        let d1 = (w >> 8) & 0x7F
-        let d2 = w & 0x7F
-        switch type {
-        case 0x1:
-            switch status {
-            case 0xF8: return ("Timing Clock", true)
-            case 0xFE: return ("Active Sensing", true)
-            case 0xFA: return ("Start", false)
-            case 0xFB: return ("Continue", false)
-            case 0xFC: return ("Stop", false)
-            case 0xF2: return ("Song Position \(d1 | (d2 << 7))", false)
-            default:   return (String(format: "System 0x%02X", status), false)
-            }
-        case 0x2:
-            let channel = (status & 0x0F) + 1
-            switch status >> 4 {
-            case 0x9 where d2 > 0: return ("Note On   ch \(channel)  \(note(d1))  velocity \(d2)", false)
-            case 0x9, 0x8:         return ("Note Off  ch \(channel)  \(note(d1))", false)
-            case 0xA: return ("Aftertouch ch \(channel)  \(note(d1))  \(d2)", false)
-            case 0xB: return ("Control   ch \(channel)  CC \(d1) = \(d2)", false)
-            case 0xC: return ("Program   ch \(channel)  \(d1 + 1)", false)
-            case 0xD: return ("Pressure  ch \(channel)  \(d1)", false)
-            case 0xE: return ("Pitch Bend ch \(channel)  \(Int(d1 | (d2 << 7)) - 8192)", false)
-            default:  return ("Channel message", false)
-            }
-        case 0x3:
-            return ("SysEx data", false)
-        default:
-            return (String(format: "UMP type %X", type), false)
-        }
     }
 }

@@ -1,0 +1,11 @@
+# Yamaha DGX-205, captured from real hardware. Vendor-specific interface that contains
+# standard USB-MIDI descriptors, but no class-specific endpoint (0x25) descriptors.
+product: 0x1031
+interface: 0
+config: 09 02 36 00 01 01 00 c0 00 09 04 00 00 02 ff 00 ff 00 07 24 01 00 01 24 00 06 24 02 02 01 00 09 24 03 02 01 01 01 01 00 07 05 01 02 40 00 01 07 05 82 02 40 00 01
+expect.parsed: yes
+expect.usable: yes
+expect.header-assumed: no
+expect.in: 0x82 64 1
+expect.out: 0x01 64 1
+expect.kind: needsThisDriver

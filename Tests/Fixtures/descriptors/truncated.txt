@@ -1,0 +1,10 @@
+# Malformed: the interface descriptor is cut off.
+product: 0x7FFA
+interface: 0
+config: 09 02 20 00 01 01 00 c0 00 09 04 00
+expect.parsed: no
+expect.usable: no
+expect.header-assumed: no
+expect.in: none
+expect.out: none
+expect.kind: notMIDI

@@ -1,0 +1,11 @@
+# Synthetic: a vendor-specific interface with a different subclass/protocol and an interrupt
+# endpoint (for example a control interface). Not matched and not MIDI.
+product: 0x7FFB
+interface: 0
+config: 09 02 19 00 01 01 00 c0 00 09 04 00 00 01 ff 01 00 00 07 05 81 03 08 00 0a
+expect.parsed: yes
+expect.usable: no
+expect.header-assumed: no
+expect.in: 0x81 8 1
+expect.out: none
+expect.kind: notMIDI

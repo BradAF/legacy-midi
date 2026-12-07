@@ -1,6 +1,9 @@
-// make-icon.swift — draws the Legacy MIDI app icon (1024x1024 PNG).
-// Usage: swift tools/icon/make-icon.swift <output.png>
-// SPDX-License-Identifier: MIT
+// make-icon.swift: draws the Legacy MIDI app icon as a 1024x1024 PNG.
+//
+//   swift tools/icon/make-icon.swift tools/icon/icon-1024.png
+//   tools/icon/update-app-icon.sh          # regenerate every size in the asset catalog
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
 import AppKit
 
 let size: CGFloat = 1024
