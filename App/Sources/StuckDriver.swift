@@ -1,14 +1,14 @@
 // StuckDriver.swift
-// Detects and clears a driver version that macOS is trying to retire but can't, because its
-// process is still running ("terminating for upgrade via delegate" in `systemextensionsctl list`).
-// While that state lasts, macOS refuses every install or removal with error 4, and normally
-// only a restart clears it. Ending the leftover process clears it immediately.
-// See docs/BUILD-JOURNAL.md sections 17 and 20.
+// Detects a previous driver version that macOS is retiring ("terminating for upgrade") while
+// its process still runs. That's normal while the keyboard is connected (macOS waits for the
+// device to go away), but if the process never exits, every install or removal fails with
+// error 4 until it's ended. Ending the leftover process clears it without a restart.
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 import Darwin
 import Foundation
+import LegacyMIDICore
 
 enum StuckDriver {
     struct Finding {
@@ -18,17 +18,14 @@ enum StuckDriver {
 
     /// Returns nil when nothing is stuck. Needs no special rights.
     static func detect(driverIdentifier: String) -> Finding? {
-        let versions = terminatingVersions(driverIdentifier: driverIdentifier)
+        let versions = SystemExtensionList.terminatingVersions(of: driverIdentifier, in: systemExtensionsList())
         guard !versions.isEmpty else { return nil }
-        let pids = driverProcesses(driverIdentifier: driverIdentifier)
-            // A copy being removed may already have lost its Info.plist; treat that as stuck too.
-            .filter { versions.contains($0.version) || $0.version.isEmpty }
-            .map(\.pid)
+        let pids = SystemExtensionList.stuckProcessIDs(processes: driverProcesses(driverIdentifier: driverIdentifier),
+                                                       terminatingVersions: versions)
         return Finding(stuckVersions: versions, processIDs: pids)
     }
 
-    /// Ends the given driver processes. macOS shows its standard administrator password dialog.
-    /// Returns an error message, or nil on success (or if the person cancelled: see `cancelled`).
+    /// Ends the given driver processes. macOS shows its administrator password dialog.
     static func clear(_ pids: [pid_t]) async -> AdminShell.Outcome {
         guard !pids.isEmpty else { return .success }
         let list = pids.map(String.init).joined(separator: " ")
@@ -43,49 +40,34 @@ enum StuckDriver {
 
     // MARK: - Helpers
 
-    /// Parses `systemextensionsctl list`, e.g.
-    /// "\t\tTEAMID\torg.x.Driver (0.1.0/334.9.22)\torg.x.Driver\t[terminating for upgrade via delegate]"
-    private static func terminatingVersions(driverIdentifier: String) -> [String] {
+    private static func systemExtensionsList() -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/systemextensionsctl")
         process.arguments = ["list"]
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
-        guard (try? process.run()) != nil else { return [] }
+        guard (try? process.run()) != nil else { return "" }
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        let text = String(decoding: data, as: UTF8.self)
-
-        var versions: [String] = []
-        for line in text.split(separator: "\n")
-        where line.contains("\t\(driverIdentifier) (") && line.contains("[terminating") {
-            // "(0.1.0/334.9.22)" -> "334.9.22"
-            if let open = line.range(of: "\(driverIdentifier) ("),
-               let close = line[open.upperBound...].firstIndex(of: ")") {
-                let inside = line[open.upperBound..<close]
-                versions.append(String(inside.split(separator: "/").last ?? inside))
-            }
-        }
-        return versions
+        return String(decoding: data, as: UTF8.self)
     }
 
-    /// Running processes whose executable is one of our installed driver copies, with the
-    /// build number read from that copy's Info.plist.
-    private static func driverProcesses(driverIdentifier: String) -> [(pid: pid_t, version: String)] {
+    /// Running processes whose executable is an installed copy of the driver, with the build
+    /// number from that copy's Info.plist (nil if it can no longer be read).
+    private static func driverProcesses(driverIdentifier: String) -> [(pid: Int32, version: String?)] {
         var pids = [pid_t](repeating: 0, count: 8192)
         let count = Int(proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size)))
         guard count > 0 else { return [] }
         let marker = "/\(driverIdentifier).dext/"
-        var result: [(pid_t, String)] = []
+        var result: [(pid: Int32, version: String?)] = []
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
         for pid in pids.prefix(count) where pid > 0 {
             guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { continue }
-            let path = String(cString: buffer)
+            let path = String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
             guard path.hasPrefix("/Library/SystemExtensions/"), let range = path.range(of: marker) else { continue }
             let infoPlist = String(path[..<range.upperBound]) + "Info.plist"
-            let version = (NSDictionary(contentsOfFile: infoPlist)?["CFBundleVersion"] as? String) ?? ""
-            result.append((pid, version))
+            result.append((pid, NSDictionary(contentsOfFile: infoPlist)?["CFBundleVersion"] as? String))
         }
         return result
     }

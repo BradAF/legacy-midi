@@ -1,0 +1,13 @@
+# Same device as vendor-no-class-descriptors.txt, but with the no-class-descriptors quirk
+# (as if its product ID were listed in kModelQuirks). Now the driver claims it, assuming one
+# cable per endpoint.
+product: 0x7FFF
+quirks: no-class-descriptors
+interface: 0
+config: 09 02 20 00 01 01 00 c0 00 09 04 00 00 02 ff 00 ff 00 07 05 01 02 40 00 01 07 05 82 02 40 00 01
+expect.parsed: yes
+expect.usable: yes
+expect.header-assumed: yes
+expect.in: 0x82 64 1
+expect.out: 0x01 64 1
+expect.kind: needsThisDriver

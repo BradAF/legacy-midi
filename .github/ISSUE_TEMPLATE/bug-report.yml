@@ -1,0 +1,25 @@
+name: Bug report
+description: Something isn't working as expected
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostic info
+      description: In Legacy MIDI, open Setup and click **Copy Diagnostic Info** on your keyboard's row, then paste here.
+      render: text
+  - type: textarea
+    id: log
+    attributes:
+      label: Driver log (optional)
+      description: |
+        Run in Terminal right after the problem:
+        `log show --last 10m --predicate 'eventMessage CONTAINS "YamahaLegacyMIDI:"'`
+      render: text

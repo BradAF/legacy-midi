@@ -1,13 +1,10 @@
 // OldYamahaDriver.swift
-// Detects and removes Yamaha's discontinued "USB-MIDI Driver" (and its Intel-only
-// "USB-MIDI Patch" settings panel). Both drivers claim the same keyboards, so leaving the old
-// one installed causes confusing conflicts.
+// Detects and removes Yamaha's discontinued USB-MIDI Driver and its USB-MIDI Patch settings
+// panel, which would otherwise compete for the same keyboards. The paths are the ones listed
+// by the installer's package receipts (jp.co.yamaha.USBMIDIDriver, jp.co.yamaha.USBMIDIPatch);
+// nothing else is touched.
 //
-// The file list comes from the receipts Yamaha's installer left behind
-// (`pkgutil --files jp.co.yamaha.USBMIDIDriver` / `jp.co.yamaha.USBMIDIPatch`);
-// see docs/BUILD-JOURNAL.md section 1. Nothing else is touched.
-//
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 import Foundation
 import Observation

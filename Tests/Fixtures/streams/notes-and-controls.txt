@@ -1,0 +1,4 @@
+# Keyboard -> Mac: Note On/Off, sustain pedal, program change, pitch bend centre.
+direction: usb-to-ump
+input: 09 90 3c 64 08 80 3c 40 0b b0 40 7f 0c c2 05 00 0e e0 00 40
+expect: 20903C64 20803C40 20B0407F 20C20500 20E00040

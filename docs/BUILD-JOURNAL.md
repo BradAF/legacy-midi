@@ -769,13 +769,37 @@ uses the same detection as the stuck-driver safety net: a terminating version wh
 still running. Clicking Install Driver again in this state still works: the safety net ends the
 old process (after a password prompt) and the new version takes over immediately.
 
-## 25. Checking for updates
+## 25. Two copies, combined
+
+On 6 December we found a second copy of the project in `~/src/legacy-midi`, with no git
+history. It was a copy of the last commit here (1 December, 13:41), reworked that afternoon
+for publishing as open source, and it is the copy that was installed and in use: its driver,
+`org.legacymidi.app.Driver` 0.1.0 (335.16.23), was the one macOS had running. What it added:
+
+- **Licence:** GPL-3.0-or-later instead of MIT, matching MIDI Player Piano.
+- **Shared model table:** `Shared/YamahaModels.h` (tested models, never-claim list, quirks such
+  as "no class descriptors"), read by the driver and checked against the app by a test.
+- **`Packages/LegacyMIDICore`:** the app's pure logic (descriptor decoding, the
+  `systemextensionsctl` parser, monitor text, diagnostic report), tested with `swift test`,
+  including fuzz tests and consistency tests that compare facts repeated across the project.
+- **Tests:** C++ unit, integration (fixture) and fuzz tests for the driver code, with captured
+  descriptor, stream and report fixtures; a hardware test script.
+- **GitHub:** CI and release workflows, Dependabot, issue templates for bug and keyboard
+  reports, `CONTRIBUTING.md`, `SECURITY.md`.
+- **Docs:** `ARCHITECTURE.md`, `RELEASING.md`, `SUPPORTING-A-KEYBOARD.md`.
+- **Bundle ID prefix:** `org.legacymidi.app` (in the untracked `Config/Local.xcconfig`).
+
+Nothing was only in this repository except this journal and the update check (below), so the
+reworked copy was committed on top of the history here, with both added. Everything built and
+every test passed before and after.
+
+## 26. Checking for updates
 
 The app now looks for a newer release when it opens, as MIDI Player Piano does. It asks
-GitHub's "latest release" API for `BradAF/legacy-midi` (which skips drafts and pre-releases)
-and compares the release's tag with the app's `CFBundleShortVersionString` (`MARKETING_VERSION`
-in `Config/Shared.xcconfig`). Nothing else is sent; the request carries only a
-`LegacyMIDI/<version>` user agent.
+GitHub's "latest release" API for `BradAF/legacy-midi` (which skips drafts and pre-releases,
+including the rolling "Latest build") and compares the release's tag with the app's
+`CFBundleShortVersionString` (`MARKETING_VERSION` in `Config/Shared.xcconfig`). Nothing else
+is sent; the request carries only a `LegacyMIDI/<version>` user agent.
 
 - **Newer release:** a banner above the tabs with a Download button (the release's page) and a
   close button. *Setup → Updates* shows the version and the result, has Check Now and an
@@ -783,9 +807,9 @@ in `Config/Shared.xcconfig`). Nothing else is sent; the request carries only a
   `checkForUpdatesOnStartup`), and the app menu has Check for Updates….
 - **Quiet at startup:** no network, or no releases yet (GitHub answers 404), shows nothing.
   Checking by hand says why.
-- **Version comparison** (`Version.swift`): numbers, not text ("0.10" after "0.9"), a leading
-  "v" allowed, and a pre-release before its release. It has no dependencies, so
-  `make -C Tests` builds it with `VersionTests.swift` and runs it beside the protocol tests.
+- **Logic in `LegacyMIDICore`** (`Updates.swift`): reading GitHub's answer, and comparing
+  versions as numbers ("0.10" after "0.9"), a leading "v" allowed, a pre-release before its
+  release. Tested in `UpdatesTests.swift`. `App/Sources/UpdateChecker.swift` does the asking.
 - **Releasing:** tag each release `vX.Y.Z` to match `MARKETING_VERSION`, or the app won't
   see it as newer.
 
@@ -811,6 +835,6 @@ in `Config/Shared.xcconfig`). Nothing else is sent; the request carries only a
 - [x] Mac -> keyboard (test note) and keyboard -> Mac (Monitor) both work
 - [x] Driver process exits when the keyboard is turned off; updating with the keyboard on works
 - [ ] Test with GarageBand and a Web MIDI site in Chrome
-- [x] Update check against GitHub releases
+- [x] Combined with the reworked copy (section 25); update check against GitHub releases (26)
 - [ ] Release build: Developer ID signing, notarization, installer package
 - [ ] Find the oldest macOS version MIDIDriverKit supports (the SDK doesn't say; currently targeting 27.0)

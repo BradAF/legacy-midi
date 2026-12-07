@@ -1,0 +1,5 @@
+2 extension(s)
+--- com.apple.system_extension.driver_extension (Go to 'System Settings > General > Login Items & Extensions > Driver Extensions' to modify these system extension(s))
+enabled	active	teamID	bundleID (version)	name	[state]
+		ABCDE12345	org.legacymidi.app.Driver (0.1.0/1.0)	org.legacymidi.app.Driver	[activated waiting for user]
+		ABCDE12345	org.legacymidi.app.DriverExtra (0.1.0/9.9)	Other	[terminating for uninstall but still running]

@@ -1,0 +1,5 @@
+# What the DGX-205 sends when idle (captured): 64-byte transfers, each holding one
+# single-byte packet (CIN 0xF) followed by zero padding. F8 = Timing Clock, FE = Active Sensing.
+direction: usb-to-ump
+input: 0f f8 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 0f fe 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+expect: 10F80000 10FE0000
