@@ -8,3 +8,4 @@ Tests/ProtocolTests
 Tests/ProtocolTests.dSYM/
 tools/usb-probe/dump
 tools/usb-probe/listen
+Tests/VersionTests
