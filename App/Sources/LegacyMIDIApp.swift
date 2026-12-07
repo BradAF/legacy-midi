@@ -10,12 +10,13 @@ struct LegacyMIDIApp: App {
     @State private var usb = USBDeviceWatcher()
     @State private var midi = MIDIManager()
     @State private var oldDriver = OldYamahaDriver()
+    @State private var updates = UpdateChecker()
 
     var body: some Scene {
         Window("Legacy MIDI for Yamaha Keyboards", id: "main") {
             TabView {
                 Tab("Setup", systemImage: "puzzlepiece.extension") {
-                    SetupView(driver: driver, usb: usb, oldDriver: oldDriver, midi: midi)
+                    SetupView(driver: driver, usb: usb, oldDriver: oldDriver, midi: midi, updates: updates)
                 }
                 Tab("Monitor", systemImage: "waveform") {
                     MonitorView(midi: midi)
@@ -24,10 +25,46 @@ struct LegacyMIDIApp: App {
                     RoutingView(midi: midi)
                 }
             }
+            .safeAreaInset(edge: .top) { UpdateBanner(updates: updates) }
             .frame(minWidth: 620, minHeight: 460)
             .task { driver.refresh() }
+            .task { await updates.checkOnStartup() }
         }
         .windowResizability(.contentMinSize)
+        .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") { Task { await updates.check() } }
+                    .disabled(updates.isChecking)
+            }
+        }
+    }
+}
+
+// MARK: - Updates
+
+/// Shown above the tabs when a newer version is published, until closed.
+struct UpdateBanner: View {
+    let updates: UpdateChecker
+
+    var body: some View {
+        if let release = updates.available, !updates.dismissed {
+            HStack {
+                Image(systemName: "arrow.down.circle.fill").foregroundStyle(.tint)
+                Text("Legacy MIDI \(release.version) is available (you have \(updates.current)).")
+                Spacer()
+                Button("Download") { updates.openDownloadPage() }
+                Button {
+                    updates.dismissed = true
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(.borderless)
+                .help("Hide for now")
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(.bar)
+        }
     }
 }
 
@@ -38,6 +75,7 @@ struct SetupView: View {
     let usb: USBDeviceWatcher
     let oldDriver: OldYamahaDriver
     let midi: MIDIManager
+    @Bindable var updates: UpdateChecker
     @State private var confirmUninstall = false
 
     var body: some View {
@@ -88,6 +126,23 @@ struct SetupView: View {
                 Text("GarageBand and other music apps see the keyboard automatically once it shows Ready.")
                 Text("For piano-lesson websites, Chrome or Edge work best. Firefox works too, but asks you to install a small \"site permission\" add-on for each website before it can use MIDI. Safari does not support Web MIDI.")
                     .foregroundStyle(.secondary)
+            }
+
+            Section("Updates") {
+                LabeledContent("Version", value: updates.current)
+                Toggle("Check for updates when Legacy MIDI opens", isOn: $updates.checksOnStartup)
+                HStack {
+                    Button("Check Now") { Task { await updates.check() } }
+                        .disabled(updates.isChecking)
+                    if updates.isChecking { ProgressView().controlSize(.small) }
+                    if let result = updates.result {
+                        Text(result).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if updates.available != nil {
+                        Button("Download") { updates.openDownloadPage() }
+                    }
+                }
             }
 
             Section("Uninstall") {

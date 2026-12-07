@@ -769,6 +769,26 @@ uses the same detection as the stuck-driver safety net: a terminating version wh
 still running. Clicking Install Driver again in this state still works: the safety net ends the
 old process (after a password prompt) and the new version takes over immediately.
 
+## 25. Checking for updates
+
+The app now looks for a newer release when it opens, as MIDI Player Piano does. It asks
+GitHub's "latest release" API for `BradAF/legacy-midi` (which skips drafts and pre-releases)
+and compares the release's tag with the app's `CFBundleShortVersionString` (`MARKETING_VERSION`
+in `Config/Shared.xcconfig`). Nothing else is sent; the request carries only a
+`LegacyMIDI/<version>` user agent.
+
+- **Newer release:** a banner above the tabs with a Download button (the release's page) and a
+  close button. *Setup → Updates* shows the version and the result, has Check Now and an
+  on/off switch for the startup check (saved in the app's defaults,
+  `checkForUpdatesOnStartup`), and the app menu has Check for Updates….
+- **Quiet at startup:** no network, or no releases yet (GitHub answers 404), shows nothing.
+  Checking by hand says why.
+- **Version comparison** (`Version.swift`): numbers, not text ("0.10" after "0.9"), a leading
+  "v" allowed, and a pre-release before its release. It has no dependencies, so
+  `make -C Tests` builds it with `VersionTests.swift` and runs it beside the protocol tests.
+- **Releasing:** tag each release `vX.Y.Z` to match `MARKETING_VERSION`, or the app won't
+  see it as newer.
+
 ---
 
 ## Status and next steps
@@ -791,5 +811,6 @@ old process (after a password prompt) and the new version takes over immediately
 - [x] Mac -> keyboard (test note) and keyboard -> Mac (Monitor) both work
 - [x] Driver process exits when the keyboard is turned off; updating with the keyboard on works
 - [ ] Test with GarageBand and a Web MIDI site in Chrome
+- [x] Update check against GitHub releases
 - [ ] Release build: Developer ID signing, notarization, installer package
 - [ ] Find the oldest macOS version MIDIDriverKit supports (the SDK doesn't say; currently targeting 27.0)
