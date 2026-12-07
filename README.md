@@ -43,6 +43,7 @@ sudo pkgutil --forget jp.co.yamaha.USBMIDIPatch
 - **Setup:** install or remove the driver; see connected Yamaha keyboards and whether the driver is running for each.
 - **Monitor:** watch notes arrive from the keyboard, and send a test note to it.
 - **Routing:** forward one MIDI port to another. macOS keeps routes running after the app is closed. This replaces Yamaha's USB-MIDI Patch panel.
+- **Updates:** when the app opens, it asks GitHub whether a newer release of Legacy MIDI is published, and shows a banner with a download link if so. Nothing else is sent. Turn it off, or check by hand, under *Setup → Updates* (also **Legacy MIDI → Check for Updates…**).
 
 ## Building from source
 
