@@ -1,5 +1,5 @@
 // LegacyMIDIApp.swift
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 import CoreMIDI
 import SwiftUI
@@ -13,7 +13,7 @@ struct LegacyMIDIApp: App {
     @State private var updates = UpdateChecker()
 
     var body: some Scene {
-        Window("Legacy MIDI for Yamaha Keyboards", id: "main") {
+        Window("Legacy MIDI", id: "main") {
             TabView {
                 Tab("Setup", systemImage: "puzzlepiece.extension") {
                     SetupView(driver: driver, usb: usb, oldDriver: oldDriver, midi: midi, updates: updates)
@@ -101,7 +101,7 @@ struct SetupView: View {
                 HStack {
                     Button("Install Driver") { driver.install() }
                         .disabled(!driver.isInApplicationsFolder)
-                    Button("Remove Driver") { driver.uninstall() }
+                    Button("Remove Legacy MIDI Driver") { driver.uninstall() }
                     Spacer()
                     Button("Open Login Items & Extensions") {
                         if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") {

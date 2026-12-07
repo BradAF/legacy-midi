@@ -1,13 +1,9 @@
 // YamahaLegacyMIDIDriver.iig
 //
-// A MIDIDriverKit driver for older Yamaha USB keyboards (for example the DGX-205) whose USB
-// interface is labelled "vendor specific" but actually speaks standard USB-MIDI 1.0.
+// MIDIDriverKit driver for older Yamaha USB keyboards (for example the DGX-205) whose USB
+// interface is labelled vendor-specific but carries standard USB-MIDI 1.0.
 //
-// .iig files are DriverKit's interface definitions. Xcode runs them through the "iig" tool,
-// which generates the C++ glue that lets this driver (running as a separate, sandboxed
-// process) talk to the kernel and to MIDIServer.
-//
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 #ifndef YamahaLegacyMIDIDriver_h
 #define YamahaLegacyMIDIDriver_h
@@ -23,22 +19,20 @@ public:
     virtual bool init() override;
     virtual void free() override;
 
-    // Called when macOS matches this driver to the keyboard's USB interface.
     virtual kern_return_t Start(IOService* provider) override;
-    // Called when the keyboard is unplugged or the driver is being shut down.
     virtual kern_return_t Stop(IOService* provider) override;
 
-    // Called by MIDIServer when apps start/stop using MIDI.
+    // Called by MIDIServer.
     virtual kern_return_t StartIO(OSArray* deviceList) override LOCALONLY;
     virtual kern_return_t StopIO() override LOCALONLY;
 
-    // USB transfer completion callbacks (keyboard -> Mac, Mac -> keyboard).
+    // USB transfer completions.
     virtual void ReadComplete(OSAction* action, IOReturn status, uint32_t actualByteCount,
                               uint64_t completionTimestamp) TYPE(IOUSBHostPipe::CompleteAsyncIO);
     virtual void WriteComplete(OSAction* action, IOReturn status, uint32_t actualByteCount,
                                uint64_t completionTimestamp) TYPE(IOUSBHostPipe::CompleteAsyncIO);
 
-    // Internal helpers (not callable from outside the driver process).
+    // Helpers.
     kern_return_t OpenUSB(IOService* provider) LOCALONLY;
     kern_return_t CreateMIDIObjects() LOCALONLY;
     kern_return_t QueueRead() LOCALONLY;

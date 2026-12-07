@@ -1,0 +1,5 @@
+# Mac -> keyboard: the app's "Play Middle C" test note (Note On, then Note Off).
+direction: ump-to-usb
+cables: 1
+input: 20903C64 20803C00
+expect: 09 90 3c 64 08 80 3c 00

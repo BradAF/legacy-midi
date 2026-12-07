@@ -1,0 +1,84 @@
+# Runs the automated tests and an unsigned build on every pull request and every push to main.
+# Pushes to main also upload the unsigned app as a build artifact. It can't be installed as a
+# driver (macOS requires signed drivers), but it shows the commit builds. Signed releases are
+# made separately; see docs/RELEASING.md.
+#
+# GitHub-hosted macOS runners are free for public repositories. The project needs an Xcode with
+# the macOS 27 and DriverKit 27 SDKs; if the runner image doesn't have one yet, the build job
+# fails at "Select Xcode" with a clear message.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Toolchain
+        run: xcodebuild -version && swift --version
+
+      - name: Unit tests (C++, each function with valid and invalid input)
+        run: make -C Tests unit
+
+      - name: Integration tests (C++, device and byte-stream fixtures)
+        run: make -C Tests integration
+
+      - name: Fuzz tests (C++, random and corrupted input)
+        run: make -C Tests fuzz
+
+      - name: "Swift tests (app logic: unit, fixtures, fuzz, consistency)"
+        run: swift test --package-path Packages/LegacyMIDICore
+
+  build:
+    name: Build (unsigned)
+    runs-on: macos-latest
+    needs: test
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build app and driver
+        run: scripts/build-unsigned.sh
+
+      - name: Package
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          ditto -c -k --keepParent "build/unsigned/Build/Products/Release/Legacy MIDI.app" \
+            "build/LegacyMIDI-unsigned-${GITHUB_SHA::7}.zip"
+
+      - name: Upload artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: LegacyMIDI-unsigned-${{ github.sha }}
+          path: build/LegacyMIDI-unsigned-*.zip
+          retention-days: 30

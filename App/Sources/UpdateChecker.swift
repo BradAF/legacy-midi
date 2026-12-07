@@ -1,42 +1,32 @@
 // UpdateChecker.swift
 // Looks for a newer release: asks GitHub for this project's latest published release and
-// compares its version with this app's. Nothing else is sent. GitHub's "latest release" skips
-// drafts and pre-releases, so people are only told about published versions.
+// compares its version with this app's. Nothing else is sent. The parsing and comparison are
+// in LegacyMIDICore (Updates.swift), where they are tested.
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 import AppKit
 import Foundation
+import LegacyMIDICore
 import Observation
 
 @MainActor
 @Observable
 final class UpdateChecker {
-    /// Where releases are published.
-    nonisolated static let latestURL = URL(string: "https://api.github.com/repos/BradAF/legacy-midi/releases/latest")!
-    /// The releases page, for when a release doesn't give its own.
-    nonisolated static let releasesPage = URL(string: "https://github.com/BradAF/legacy-midi/releases")!
-
-    struct Release: Equatable {
-        var version: String
-        var page: URL
-        var notes: String?
-    }
-
     /// This app's version.
     let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
 
-    /// The newer release found, until dismissed.
-    private(set) var available: Release?
+    /// The newer release found.
+    private(set) var available: Updates.Release?
     /// What the last check found, in words, for the Setup tab.
     private(set) var result: String?
     private(set) var isChecking = false
-    /// Whether the banner was closed for this release.
+    /// Whether the banner was closed (until the app opens again or a newer release appears).
     var dismissed = false
 
     private static let startupKey = "checkForUpdatesOnStartup"
 
-    /// Look when the app starts (on unless turned off).
+    /// Look when the app opens (on unless turned off).
     var checksOnStartup: Bool {
         get {
             access(keyPath: \.checksOnStartup)
@@ -49,7 +39,7 @@ final class UpdateChecker {
         }
     }
 
-    /// The check at startup: quiet when it can't reach GitHub or there are no releases yet.
+    /// The check when the app opens: quiet when it can't reach GitHub or there are no releases.
     func checkOnStartup() async {
         if checksOnStartup { await check(quiet: true) }
     }
@@ -60,8 +50,8 @@ final class UpdateChecker {
         isChecking = true
         defer { isChecking = false }
         do {
-            let release = try await Self.fetchLatest()
-            if Version.isNewer(release.version, than: current) {
+            let release = try await Self.fetchLatest(userAgent: "LegacyMIDI/\(current)")
+            if Updates.isNewer(release.version, than: current) {
                 if available != release { dismissed = false }
                 available = release
                 result = "Version \(release.version) is available (you have \(current))."
@@ -75,7 +65,7 @@ final class UpdateChecker {
     }
 
     func openDownloadPage() {
-        NSWorkspace.shared.open(available?.page ?? Self.releasesPage)
+        NSWorkspace.shared.open(available?.page ?? Updates.releasesPage)
     }
 
     enum CheckError: LocalizedError {
@@ -92,11 +82,10 @@ final class UpdateChecker {
         }
     }
 
-    nonisolated private static func fetchLatest() async throws -> Release {
-        var request = URLRequest(url: latestURL, timeoutInterval: 15)
+    nonisolated private static func fetchLatest(userAgent: String) async throws -> Updates.Release {
+        var request = URLRequest(url: Updates.latestURL, timeoutInterval: 15)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
-        request.setValue("LegacyMIDI/\(version)", forHTTPHeaderField: "User-Agent")
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         let data: Data
         let response: URLResponse
         do {
@@ -107,17 +96,10 @@ final class UpdateChecker {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 404 { throw CheckError.noReleases }
         guard status == 200 else { throw CheckError.unreachable("HTTP \(status)") }
-        return try parse(data)
-    }
-
-    /// Reads a release from GitHub's answer (`tag_name`, `html_url`, `body`).
-    nonisolated static func parse(_ data: Data) throws -> Release {
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let tag = json["tag_name"] as? String,
-              Version.parse(tag) != nil
-        else { throw CheckError.unreadable }
-        let page = (json["html_url"] as? String).flatMap(URL.init(string:)) ?? releasesPage
-        let notes = (json["body"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        return Release(version: Version.clean(tag), page: page, notes: notes)
+        do {
+            return try Updates.parseRelease(data)
+        } catch {
+            throw CheckError.unreadable
+        }
     }
 }

@@ -1,0 +1,5 @@
+# Each MIDI destination maps to one cable, whatever UMP group the app used.
+direction: ump-to-usb
+fixed-cable: 2
+input: 25903C64
+expect: 29 90 3c 64

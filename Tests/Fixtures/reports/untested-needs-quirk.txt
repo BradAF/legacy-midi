@@ -1,0 +1,26 @@
+Legacy MIDI diagnostic report
+
+App: 0.1.0 (1)
+macOS: Version 27.2.1 (Build 26B131)
+Mac: Mac16,5
+Driver: installed and enabled
+
+Device: YAMAHA PSR-EXAMPLE
+Manufacturer: YAMAHA Corporation
+Vendor ID: 0x0499  Product ID: 0x1040  Device version: 0x0100
+Tested model: no
+Driver attached: no
+Assessment: Yamaha vendor-specific interface, but the driver isn't attached (not recognised, or the driver isn't installed or enabled)
+
+Interfaces:
+  #0  class 0xFF  subclass 0x00  protocol 0xFF  endpoints 2
+
+Configuration descriptor (32 bytes):
+  09 02 20 00 01 01 00 c0 00 09 04 00 00 02 ff 00
+  ff 00 07 05 01 02 40 00 01 07 05 82 02 40 00 01
+
+Decoded:
+  Interface 0 (alt 0): vendor-specific 0xFF/0x00/0xFF, MIDIStreaming header: no
+    Endpoint 0x01 OUT bulk, 64 bytes, cables: not declared (1 assumed)
+    Endpoint 0x82 IN  bulk, 64 bytes, cables: not declared (1 assumed)
+  Driver would claim interface 0: no (no MIDIStreaming header; would work with the no-class-descriptors quirk)

@@ -3,7 +3,7 @@
 // SystemExtensions framework. macOS only lets an app activate a driver that is bundled
 // inside it (Contents/Library/SystemExtensions), and only while the app is in /Applications.
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 import AppKit
 import Foundation
@@ -71,8 +71,9 @@ final class DriverManager: NSObject {
         let savedState = FileManager.default.homeDirectoryForCurrentUser
             .appending(path: "Library/Saved Application State/\(Bundle.main.bundleIdentifier ?? "").savedState")
         try? FileManager.default.removeItem(at: savedState)
+        // The completion handler runs on a background queue; quitting must happen on the main actor.
         NSWorkspace.shared.recycle([Bundle.main.bundleURL]) { _, _ in
-            NSApplication.shared.terminate(nil)
+            Task { @MainActor in NSApplication.shared.terminate(nil) }
         }
     }
 

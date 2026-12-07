@@ -1,0 +1,11 @@
+# Synthetic: two cables per endpoint, declared by class-specific endpoint (0x25) descriptors,
+# like larger instruments with several MIDI ports.
+product: 0x7FFE
+interface: 0
+config: 09 02 33 00 01 01 00 c0 00 09 04 00 00 02 ff 00 ff 00 07 24 01 00 01 24 00 07 05 01 02 40 00 01 06 25 01 02 01 02 07 05 82 02 40 00 01 06 25 01 02 03 04
+expect.parsed: yes
+expect.usable: yes
+expect.header-assumed: no
+expect.in: 0x82 64 2
+expect.out: 0x01 64 2
+expect.kind: needsThisDriver

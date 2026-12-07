@@ -1,0 +1,6 @@
+# A SysEx message (F0, 12 data bytes, F7) split across USB packets: CIN 4 = start/continue,
+# CIN 6 = ends with two bytes. UMP SysEx7 carries only the data bytes (no F0/F7), up to 6
+# per packet: one Start (status 1) with 6 bytes, then one End (status 3) with 6 bytes.
+direction: usb-to-ump
+input: 04 f0 7e 7f 04 06 02 43 04 00 41 52 04 06 00 00 06 00 f7 00
+expect: 30167E7F 06024300 30364152 06000000

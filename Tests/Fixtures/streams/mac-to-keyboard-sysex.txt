@@ -1,0 +1,6 @@
+# Mac -> keyboard: the UMP SysEx7 Start/End from sysex-identity-reply.txt back to the same
+# USB-MIDI packets.
+direction: ump-to-usb
+cables: 1
+input: 30167E7F 06024300 30364152 06000000
+expect: 04 f0 7e 7f 04 06 02 43 04 00 41 52 04 06 00 00 06 00 f7 00

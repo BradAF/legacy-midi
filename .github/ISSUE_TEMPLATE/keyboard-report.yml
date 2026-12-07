@@ -1,0 +1,41 @@
+name: Keyboard report
+description: Tell us how Legacy MIDI works with your keyboard (including when it works!)
+title: "[Keyboard] "
+labels: ["keyboard report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping! The diagnostic info tells us everything about your keyboard's USB
+        connection, so we can support it even without having one.
+  - type: input
+    id: model
+    attributes:
+      label: Keyboard model
+      placeholder: e.g. PSR-1000
+    validations:
+      required: true
+  - type: dropdown
+    id: works
+    attributes:
+      label: Does it work?
+      options:
+        - "Yes: shows Ready, and notes work both ways"
+        - "Partly: shows Ready, but something doesn't work"
+        - "No: stays on 'Waiting for driver'"
+        - "No: something else"
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostic info
+      description: In Legacy MIDI, open Setup and click **Copy Diagnostic Info** on your keyboard's row, then paste here. It contains no personal information.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What did you try?
+      description: Which apps or websites, and what happened.

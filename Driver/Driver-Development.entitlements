@@ -3,12 +3,10 @@
 <plist version="1.0">
 <dict>
 	<!--
-	Development builds only (Debug configuration).
-	Apple's development provisioning profile grants USB access as idVendor = "*", and macOS
-	compares this file against the profile literally, so a specific vendor ID (1177) is
-	rejected as "Unsatisfied entitlements". Release builds use Driver.entitlements (1177),
-	which must match the distribution profile Apple issues after approving the request.
-	The driver still only attaches to the devices listed in Info.plist.
+	Debug builds only. Development provisioning profiles grant USB access as idVendor "*",
+	and macOS compares entitlements to the profile literally, so 1177 would be rejected as
+	"Unsatisfied entitlements". Release builds use Driver.entitlements (1177). Matching is
+	still limited by Info.plist.
 	-->
 	<key>com.apple.developer.driverkit</key>
 	<true/>

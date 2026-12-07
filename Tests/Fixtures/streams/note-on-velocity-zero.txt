@@ -1,0 +1,5 @@
+# Many keyboards send Note On with velocity 0 instead of Note Off. It must pass through
+# unchanged (MIDI 1.0 semantics are kept).
+direction: usb-to-ump
+input: 09 90 3c 00
+expect: 20903C00

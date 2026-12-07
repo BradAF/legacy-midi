@@ -1,0 +1,8 @@
+3 extension(s)
+--- com.apple.system_extension.driver_extension (Go to 'System Settings > General > Login Items & Extensions > Driver Extensions' to modify these system extension(s))
+enabled	active	teamID	bundleID (version)	name	[state]
+		ABCDE12345	org.legacymidi.app.Driver (0.1.0/334.9.22)	org.legacymidi.app.Driver	[terminating for upgrade via delegate]
+*	*	ABCDE12345	org.legacymidi.app.Driver (0.1.0/334.23.16)	org.legacymidi.app.Driver	[activated enabled]
+--- com.apple.system_extension.network_extension (Go to 'System Settings > General > Login Items & Extensions > Network Extensions' to modify these system extension(s))
+enabled	active	teamID	bundleID (version)	name	[state]
+*	*	FGHIJ67890	com.example.vpn.Extension (2.0/200)	Example VPN	[activated enabled]

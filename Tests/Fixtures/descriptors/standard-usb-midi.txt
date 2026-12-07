@@ -1,0 +1,11 @@
+# Synthetic: a class-compliant device (Audio Control + MIDIStreaming, class 1/3). macOS
+# supports it natively; the driver's Info.plist rule never matches class 1.
+product: 0x7FFC
+interface: 1
+config: 09 02 47 00 02 01 00 80 32 09 04 00 00 00 01 01 00 00 09 24 01 00 01 09 00 01 01 09 04 01 00 02 01 03 00 00 07 24 01 00 01 25 00 09 05 01 02 40 00 00 00 00 05 25 01 01 01 09 05 82 02 40 00 00 00 00 05 25 01 01 03
+expect.parsed: yes
+expect.usable: yes
+expect.header-assumed: no
+expect.in: 0x82 64 1
+expect.out: 0x01 64 1
+expect.kind: worksWithoutDriver

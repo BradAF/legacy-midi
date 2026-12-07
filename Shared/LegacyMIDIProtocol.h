@@ -1,7 +1,7 @@
 // LegacyMIDIProtocol.h
 //
-// Pure, dependency-free C++ used by the driver (DriverKit) and by the unit tests (macOS).
-// It deliberately avoids the C++ standard library so it compiles unchanged in DriverKit.
+// Dependency-free C++ shared by the driver (DriverKit) and the tests (macOS). It avoids the
+// C++ standard library so it compiles unchanged in DriverKit.
 //
 // Three jobs:
 //   1. Parse the USB configuration descriptor of a "vendor-specific but really USB-MIDI"
@@ -14,7 +14,7 @@
 //   - USB Device Class Definition for MIDI Devices, Release 1.0 (usb.org), section 4 (event packets)
 //   - Universal MIDI Packet (UMP) Format and MIDI 2.0 Protocol, v1.1 (midi.org)
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
 
@@ -37,6 +37,7 @@ constexpr uint8_t kMaxCables           = 16;    // a USB-MIDI endpoint carries a
 
 struct MIDIInterfaceInfo {
     bool     hasMIDIStreamingHeader = false;  // found the 0x24/0x01 header inside the interface
+    bool     headerAssumed = false;          // no header, but a quirk said to treat it as MIDI
     uint8_t  inEndpoint   = 0;               // device -> host (address has bit 7 set), 0 if none
     uint8_t  outEndpoint  = 0;               // host -> device, 0 if none
     uint16_t inMaxPacket  = 0;
@@ -49,19 +50,19 @@ struct MIDIInterfaceInfo {
     }
 };
 
-// Walk a full configuration descriptor and describe interface `interfaceNumber`
+// Walks a full configuration descriptor and describes interface `interfaceNumber`
 // (alternate setting 0). Returns false if the interface was not found or the data is malformed.
 //
-// Quirk handled: older Yamaha devices omit the class-specific endpoint descriptors
-// (type 0x25) that normally say how many virtual cables an endpoint carries. When they're
-// missing we assume one cable, which matches what the hardware actually does.
+// Endpoints without a class-specific (0x25) descriptor are assumed to carry one cable; some
+// Yamaha devices omit it. If `assumeMIDIStreaming` is set (see kQuirkNoClassDescriptors in
+// YamahaModels.h), an interface with no MIDIStreaming header is still treated as USB-MIDI.
 inline bool ParseMIDIInterface(const uint8_t* config, size_t length, uint8_t interfaceNumber,
-                               MIDIInterfaceInfo* out)
+                               MIDIInterfaceInfo* out, bool assumeMIDIStreaming = false)
 {
     if (config == nullptr || out == nullptr || length < 9) return false;
     *out = MIDIInterfaceInfo{};
 
-    bool inside = false, found = false;
+    bool inside = false, found = false, reachedNextInterface = false;
     uint8_t lastEndpoint = 0;  // endpoint the next 0x25 descriptor refers to
     size_t i = 0;
     while (i + 2 <= length) {
@@ -71,7 +72,7 @@ inline bool ParseMIDIInterface(const uint8_t* config, size_t length, uint8_t int
         const uint8_t* d = config + i;
 
         if (bType == kDescTypeInterface && bLength >= 9) {
-            if (inside) break;  // reached the next interface: done
+            if (inside) { reachedNextInterface = true; break; }  // done
             if (d[2] == interfaceNumber && d[3] == 0 /* alt setting */) { inside = true; found = true; }
         } else if (inside) {
             if (bType == kDescTypeCSInterface && bLength >= 7 && d[2] == kMSSubtypeHeader) {
@@ -93,6 +94,11 @@ inline bool ParseMIDIInterface(const uint8_t* config, size_t length, uint8_t int
             }
         }
         i += bLength;
+    }
+    if (!reachedNextInterface && i != length) return false;  // a partial record at the end
+    if (found && assumeMIDIStreaming && !out->hasMIDIStreamingHeader) {
+        out->hasMIDIStreamingHeader = true;
+        out->headerAssumed = true;
     }
     return found;
 }
@@ -161,15 +167,23 @@ public:
                     SysExByte(cable, b[0], emit);
                     return;
                 }
-                if (b[0] == 0xF6) EmitSystem(cable, 0xF6, 0, 0, emit);  // Tune Request
+                if (b[0] == 0xF6) {  // Tune Request
+                    AbortSysEx(cable, emit);
+                    EmitSystem(cable, 0xF6, 0, 0, emit);
+                }
                 return;
             case 0x2:  // 2-byte System Common (MTC quarter frame F1, Song Select F3)
             case 0x3:  // 3-byte System Common (Song Position F2)
-                if (b[0] >= 0xF1 && b[0] <= 0xF3) EmitSystem(cable, b[0], b[1], count == 3 ? b[2] : 0, emit);
+                if (b[0] >= 0xF1 && b[0] <= 0xF3) {
+                    AbortSysEx(cable, emit);
+                    EmitSystem(cable, b[0], b[1], count == 3 ? b[2] : 0, emit);
+                }
                 return;
             default:   // 0x8-0xE: channel voice messages
                 if ((b[0] >> 4) < 0x8 || (b[0] >> 4) > 0xE) return;  // malformed status
                 {
+                    // Any status byte other than real-time ends an unfinished SysEx (MIDI 1.0).
+                    AbortSysEx(cable, emit);
                     const uint32_t w = MakeUMPChannelVoice1(cable, b[0], b[1], count == 3 ? b[2] : 0);
                     emit(cable, &w, 1);
                 }
@@ -215,14 +229,24 @@ private:
         s.count = 0;
     }
 
+    // An interrupted SysEx (F0 or another status byte before F7) is closed with an End chunk if
+    // a Start was already sent, so receivers never wait for an end that won't come; if nothing
+    // was sent yet, the fragment is dropped.
+    template <typename Emit>
+    void AbortSysEx(uint8_t group, Emit&& emit)
+    {
+        SysExState& s = mSysEx[group];
+        if (s.active && s.emitted) EmitSysExChunk(group, kSysExEnd, emit);
+        s = SysExState{};
+    }
+
     template <typename Emit>
     void SysExByte(uint8_t group, uint8_t byte, Emit&& emit)
     {
         SysExState& s = mSysEx[group];
         if (byte == 0xF0) {
-            if (s.active) EmitSysExChunk(group, s.emitted ? kSysExEnd : kSysExComplete, emit);  // unterminated
-            s = SysExState{};
-            s.active = true;
+            AbortSysEx(group, emit);
+            mSysEx[group].active = true;
         } else if (byte == 0xF7) {
             if (s.active) EmitSysExChunk(group, s.emitted ? kSysExEnd : kSysExComplete, emit);
             s = SysExState{};
@@ -234,7 +258,7 @@ private:
             }
             s.buffer[s.count++] = byte;
         } else {
-            s = SysExState{};       // any other status byte aborts the SysEx
+            AbortSysEx(group, emit);
         }
     }
 };
@@ -273,7 +297,7 @@ public:
     }
 
 private:
-    struct Pending { uint8_t bytes[3] = {}; uint8_t count = 0; };
+    struct Pending { uint8_t bytes[3] = {}; uint8_t count = 0; bool active = false; };
     Pending mSysEx[kMaxCables];
 
     template <typename Emit, typename Route>
@@ -337,14 +361,23 @@ private:
             p = Pending{};
         } else if (p.count == 3) {    // start/continue: CIN 4
             Packet(cable, 0x4, p.bytes[0], p.bytes[1], p.bytes[2], emit);
-            p = Pending{};
+            p.bytes[0] = p.bytes[1] = p.bytes[2] = 0;
+            p.count = 0;
         }
     }
 
+    // Out-of-order SysEx7 packets (Continue/End without a Start, or an unknown status) are
+    // dropped rather than sent as stray data bytes. A new Start closes an unfinished message.
     template <typename Emit>
     void SysEx7(uint8_t cable, uint32_t w0, uint32_t w1, Emit&& emit)
     {
         const uint8_t status = (w0 >> 20) & 0xF;
+        if (status > kSysExEnd) return;
+        Pending& p = mSysEx[cable];
+        const bool starts = status == kSysExComplete || status == kSysExStart;
+        if (!starts && !p.active) return;
+        if (starts && p.active) SysExPush(cable, 0xF7, emit);
+
         uint8_t n = (w0 >> 16) & 0xF;
         if (n > 6) n = 6;
         const uint8_t data[6] = {
@@ -352,9 +385,12 @@ private:
             (uint8_t)((w1 >> 24) & 0x7F), (uint8_t)((w1 >> 16) & 0x7F),
             (uint8_t)((w1 >> 8) & 0x7F), (uint8_t)(w1 & 0x7F),
         };
-        if (status == kSysExComplete || status == kSysExStart) { mSysEx[cable] = Pending{}; SysExPush(cable, 0xF0, emit); }
+        if (starts) {
+            SysExPush(cable, 0xF0, emit);
+            mSysEx[cable].active = true;
+        }
         for (uint8_t i = 0; i < n; ++i) SysExPush(cable, data[i], emit);
-        if (status == kSysExComplete || status == kSysExEnd) SysExPush(cable, 0xF7, emit);
+        if (status == kSysExComplete || status == kSysExEnd) SysExPush(cable, 0xF7, emit);  // resets state
     }
 };
 

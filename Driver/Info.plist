@@ -19,21 +19,22 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>OSBundleUsageDescription</key>
-	<string>Makes older Yamaha USB keyboards available to MIDI apps such as GarageBand and web browsers.</string>
+	<string>Makes older USB MIDI keyboards (currently Yamaha models) available to MIDI apps such as GarageBand and web browsers.</string>
 	<key>IOKitPersonalities</key>
 	<dict>
 		<!--
-		macOS offers the driver every USB interface whose properties match all the keys here:
-		any Yamaha (vendor 1177) interface of class 0xFF "vendor-specific" with subclass 0x00 and
-		protocol 0xFF, which is how Yamaha's older USB keyboards present their MIDI port.
-		Apple's USB matching rules only allow vendor-specific interfaces to be matched this way
-		(idVendor + bInterfaceSubClass + bInterfaceProtocol). This rule is very general, and a
-		driver matched by exact product ID outranks it.
+		Matches any Yamaha (1177) vendor-specific interface with subclass 0x00 and protocol 0xFF,
+		the layout older Yamaha USB keyboards use for MIDI. For class 0xFF interfaces, USB matching
+		only allows idVendor + bInterfaceSubClass + bInterfaceProtocol. Drivers that match by
+		product ID score higher and win.
 
-		The driver then decides for itself: it reads the interface's own descriptors and only
-		claims it if they contain the standard USB-MIDI pattern, and it never claims products on
-		its kNeverClaim list. Anything it declines is left for other drivers.
-		See docs/BUILD-JOURNAL.md section 23.
+		The driver claims an interface only if its descriptors describe USB-MIDI (or a quirk in
+		Shared/YamahaModels.h applies) and the product isn't on kNeverClaim. Declined interfaces
+		are left for other drivers. See docs/ARCHITECTURE.md.
+
+		To support another manufacturer, add a personality like this one with its vendor ID, add
+		the vendor ID to the transport.usb entitlement (Apple must approve it), and add any
+		per-model entries to Shared/YamahaModels.h.
 		-->
 		<key>YamahaLegacyUSBMIDI</key>
 		<dict>

@@ -1,94 +1,213 @@
-# Legacy MIDI for Yamaha Keyboards
+# Legacy MIDI
 
-An open-source, Apple Silicon–native macOS driver for **older Yamaha USB keyboards** that macOS doesn't recognise on its own, such as the **DGX-205**. It replaces Yamaha's discontinued "USB-MIDI Driver" and its Intel-only "USB-MIDI Patch" settings panel.
+[![CI](https://github.com/BradAF/legacy-midi/actions/workflows/ci.yml/badge.svg)](https://github.com/BradAF/legacy-midi/actions/workflows/ci.yml)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
-Once installed, the keyboard (tested: DGX-205; other older Yamaha USB keyboards are likely to work) appears as a normal MIDI device in **GarageBand**, **Logic**, other music apps, and **piano-lesson websites** (in Chrome, Edge or Firefox).
+**Modern macOS support for older USB MIDI keyboards, starting with Yamaha.**
 
-> Not affiliated with or endorsed by Yamaha Corporation. "Yamaha" and model names are used only to identify compatible hardware.
+Legacy MIDI is a driver and companion app for older Yamaha USB keyboards. These keyboards send
+standard USB-MIDI, but they label their USB interface "vendor specific", so macOS's built-in
+driver ignores them. Yamaha's own "USB-MIDI Driver" for them has been discontinued. The same
+approach can support other makers' older devices with this problem in the future.
 
-## Status
+Legacy MIDI uses Apple's current driver technology
+([MIDIDriverKit](https://developer.apple.com/documentation/mididriverkit)), so the keyboard works
+with **GarageBand**, **Logic Pro**, other music apps, and **piano-lesson websites** (Web MIDI)
+in both directions.
 
-Early development. Built with Apple's **MIDIDriverKit** (a DriverKit system extension). It doesn't touch the macOS kernel and doesn't use Rosetta.
+> **Not affiliated with Yamaha.** Legacy MIDI is an independent open-source project. It is not
+> made, endorsed, supported or reviewed by Yamaha Corporation or its subsidiaries. "Yamaha" and
+> model names are trademarks of their owners and are used only to identify compatible hardware.
+> Legacy MIDI contains no Yamaha code: it was written from public specifications and from
+> observing the keyboard's own USB descriptions. Use it at your own risk (see [License](#license)).
 
-| Keyboard | USB product ID | Status |
+## Features
+
+- **Driver:** makes supported keyboards appear as standard MIDI devices in every app.
+  - Notes, controls and SysEx work in both directions.
+  - Runs only while a keyboard is connected; nothing runs otherwise.
+- **Setup:** installs, updates and removes the driver in one click. It can also remove
+  Yamaha's old driver, and it recovers on its own from a driver that is stuck shutting down.
+- **Monitor:** shows incoming MIDI messages and sends a test note to the keyboard.
+- **Routing:** forwards one MIDI port to another, replacing Yamaha's old "USB-MIDI Patch"
+  panel. Routes keep working when the app is closed.
+- **Diagnostics:** **Copy Diagnostic Info** copies a report for bug reports and
+  new-keyboard requests. It contains no personal information.
+- **Uninstall:** **Uninstall Legacy MIDI** removes everything the app added.
+
+## Supported keyboards
+
+| Model | USB product ID | Status |
 |---|---|---|
-| DGX-205 | `0x1031` | In testing |
+| DGX-205 | `0x1031` | Tested |
 
-Have a different older Yamaha keyboard that only works with Yamaha's old driver? See [Adding a keyboard](#adding-a-keyboard).
+Other older Yamaha USB keyboards are **likely to work** without changes. The driver is offered
+every Yamaha USB interface laid out like these keyboards' MIDI interface. It reads each one's
+own description and only uses interfaces that really contain MIDI.
 
-## Installing (most people)
+If you try another model, please
+[report it](https://github.com/BradAF/legacy-midi/issues/new?template=keyboard-report.yml),
+whether or not it works. Paste the output of **Copy Diagnostic Info** (on the keyboard's row in
+the Setup tab).
 
-1. Download the latest **Legacy MIDI** release from this repository's *Releases* page.
-2. Move **Legacy MIDI.app** to your **Applications** folder and open it.
-3. Click **Install Driver**, then approve it in **System Settings → General → Login Items & Extensions → Driver Extensions**.
-4. Connect the keyboard's **USB TO HOST** port and turn it on. The app should show **Ready**.
+Keyboards with a standard ("class-compliant") USB-MIDI interface already work with macOS and
+don't need Legacy MIDI. The app tells you when that's the case.
 
-The released app is signed and notarized by Apple, which is required for macOS to load a driver.
+## Requirements
 
-### Web lessons
+- A Mac running **macOS 27** or later.
+- A USB cable from the keyboard's **USB TO HOST** port to the Mac (adapters and hubs are fine).
 
-Piano-lesson websites use **Web MIDI**. Safari doesn't support Web MIDI, so use **Chrome** or **Edge**. Firefox also works, but first asks you to install a small "site permission" add-on for each website: that is how Firefox asks permission for MIDI, and declining it is fine if you use Chrome or Edge instead.
+## Install
 
-### Removing Yamaha's old software (optional, after this works)
+Download the latest numbered release from the
+[Releases](https://github.com/BradAF/legacy-midi/releases) page. A **Latest build**
+pre-release is also available, built automatically from every change to `main`; use it
+only if you want to try a fix before it's released.
 
-```sh
-sudo rm -rf "/Library/Audio/MIDI Drivers/YAMAHA-USBMIDIDriver.plugin"
-sudo rm -rf "/Library/PreferencePanes/YAMAHA-USBMIDIPatch.prefPane"
-sudo pkgutil --forget jp.co.yamaha.USBMIDIDriver
-sudo pkgutil --forget jp.co.yamaha.USBMIDIPatch
-```
+> Signed downloads will appear once Apple has approved the project's DriverKit entitlements.
+> Until then, Legacy MIDI can be [built from source](#building-from-source).
 
-## The app
+1. Move **Legacy MIDI.app** to your **Applications** folder and open it. macOS only installs
+   drivers from apps in Applications.
+2. If Yamaha's old driver is installed, click **Remove Yamaha's Old Driver…** and enter your
+   password.
+3. Click **Install Driver**. If macOS asks, open **System Settings → General → Login Items &
+   Extensions → Driver Extensions** and turn on **Legacy MIDI**.
+4. Turn the keyboard on. It should show **Ready**.
 
-- **Setup:** install or remove the driver; see connected Yamaha keyboards and whether the driver is running for each.
-- **Monitor:** watch notes arrive from the keyboard, and send a test note to it.
-- **Routing:** forward one MIDI port to another. macOS keeps routes running after the app is closed. This replaces Yamaha's USB-MIDI Patch panel.
-- **Updates:** when the app opens, it asks GitHub whether a newer release of Legacy MIDI is published, and shows a banner with a download link if so. Nothing else is sent. Turn it off, or check by hand, under *Setup → Updates* (also **Legacy MIDI → Check for Updates…**).
+## Use
+
+- **GarageBand and other music apps** find the keyboard automatically once it shows Ready.
+- **Piano-lesson websites** use Web MIDI. Use **Chrome**, **Edge** or another Chromium-based
+  browser. Firefox also works, but first asks you to install a small "site permission" add-on
+  for each website. Safari doesn't support Web MIDI.
+- **Monitor tab:** choose the keyboard under *Listen to* and play; messages appear in the
+  list. *Play Middle C* sends a note to the keyboard.
+- **Routing tab:** forward one MIDI port to another, for example to play a software instrument
+  from the keyboard while another app is listening. Routes stay active after you quit the app.
+
+The app is only needed for setup, monitoring and routing. You don't need to keep it open.
+
+## Updating
+
+When it opens, the app asks GitHub whether a newer release is published and, if so, shows a
+banner with a link to download it. Nothing else is sent. You can turn this off, or check by
+hand, under *Setup → Updates* (also **Legacy MIDI → Check for Updates…**).
+
+Install the new version of the app, open it and click **Install Driver**. If the keyboard is on,
+macOS keeps the previous driver running until the keyboard is switched off. The app says so;
+switch the keyboard off and on to finish the update.
+
+## Uninstalling
+
+Click **Uninstall Legacy MIDI…** at the bottom of the Setup tab. It removes:
+- your routes;
+- the driver;
+- the app's settings;
+- the app itself, which goes to the Trash.
+
+## Troubleshooting
+
+| Symptom | What to do |
+|---|---|
+| Keyboard stays on **Waiting for driver** | Check that the driver is enabled in System Settings → General → Login Items & Extensions → Driver Extensions. Switch the keyboard off and on. If it still doesn't change, your model may not be recognised yet: use **Copy Diagnostic Info** and [report it](https://github.com/BradAF/legacy-midi/issues/new?template=keyboard-report.yml). |
+| "Updated. Turn your keyboard off and on…" | Normal after an update; see [Updating](#updating). |
+| Install fails with error 4 | A previous driver version didn't shut down. The app offers to stop it (it asks for your password) and retries. If that doesn't help, restart the Mac. |
+| The keyboard doesn't appear in a website | Use Chrome or Edge, and allow MIDI access when the site asks. |
 
 ## Building from source
 
-Requirements: macOS 27+, Xcode 27+, [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`), and an Apple Developer account.
+### Prerequisites
+
+- **Xcode 27** or later, with the DriverKit SDK (included with Xcode).
+- [**XcodeGen**](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`.
+- An **Apple Developer account**. Your development provisioning profile can sign DriverKit
+  drivers for Macs registered to your team, so you can build and run Legacy MIDI on your own Mac
+  without special approval. Distributing builds to other people needs DriverKit entitlements
+  that Apple must approve for your team: `com.apple.developer.driverkit.transport.usb` (vendor
+  ID 1177) and `com.apple.developer.driverkit.family.midi`.
+
+### Build and install on your Mac
 
 ```sh
-cp Config/Local.xcconfig.example Config/Local.xcconfig   # set your Team ID and bundle ID prefix
-xcodegen generate
-open YamahaLegacyMIDI.xcodeproj
-make -C Tests                                            # protocol unit tests, no hardware needed
+cp Config/Local.xcconfig.example Config/Local.xcconfig
+# Edit Config/Local.xcconfig: set DEVELOPMENT_TEAM and a BUNDLE_ID_PREFIX you control.
+scripts/dev-install.sh
 ```
 
-**About Apple's driver permissions:** macOS only loads drivers that are signed with DriverKit *entitlements* granted by Apple. Development builds work on your own Mac. Distributing a build to other people requires your team to request the entitlements from Apple (`com.apple.developer.driverkit.transport.usb` for vendor ID 1177 and `com.apple.developer.driverkit.family.midi`). Most people should use the signed release instead of building.
+This generates the Xcode project, builds a signed Debug build, and installs it in
+`/Applications`. Then open Legacy MIDI and click **Install Driver**. To work in Xcode, run
+`xcodegen generate` and open `LegacyMIDI.xcodeproj`.
 
-## Other Yamaha keyboards
+### Tests
 
-The driver isn't limited to a list of models. macOS offers it every Yamaha USB interface that is
-labelled "vendor specific" in the way Yamaha's older keyboards use (class `0xFF`, subclass `0x00`,
-protocol `0xFF`). The driver then reads that interface's own description and only takes it if it
-contains standard USB-MIDI. Anything else is left alone, and so are products on a short
-never-claim list in the driver.
+```sh
+scripts/test.sh                                   # every automated test; no hardware or signing needed
+make -C Tests unit                                # or one C++ suite at a time: unit, integration, fuzz
+scripts/build-unsigned.sh                         # check that the app and driver compile
+swift Tests/Hardware/hardware-test.swift          # end to end with a real keyboard
+```
 
-So many older Yamaha keyboards should just work. **Tested so far:** DGX-205.
+| Kind | What it checks | Where |
+|---|---|---|
+| **Unit** | Each function on its own: correct input gives exactly the expected output, and malformed input (truncated, oversized, out of order, garbage) is rejected or ignored safely | `Tests/Unit` (C++), `Packages/LegacyMIDICore/Tests` (Swift) |
+| **Integration** | Parts working together on realistic data: real and synthetic USB descriptions and captured byte streams, each with its expected result. The driver's C++ and the app's Swift read the same files, so they must agree. | `Tests/Integration`, `Tests/Fixtures` |
+| **Fuzz** | Thousands of random and corrupted inputs per run; nothing may crash, and every output must be well formed | `Tests/Fuzz` (C++), `FuzzTests.swift` |
+| **Consistency** | Facts repeated across files agree (models, matching rule, entitlements, license headers) | `ConsistencyTests.swift` |
+| **End to end (hardware)** | The real chain with a real keyboard: ports appear, notes flow both ways, the driver shuts down cleanly, nothing crashes | `Tests/Hardware` |
 
-**If you try another model**, open Legacy MIDI. Each connected keyboard has a
-**Copy Diagnostic Info** button that copies a report with no personal information, including the
-keyboard's raw USB description. Please paste it into a GitHub issue and say whether the keyboard
-worked. Working models get added to the tested list (`kKnownModels` in the driver and
-`testedModels` in the app). Models that don't work yet can usually be supported from the report
-alone.
+The C++ tests run with AddressSanitizer and UndefinedBehaviorSanitizer, which stop the run on any
+out-of-bounds memory access or undefined behaviour. CI runs everything except the hardware test
+on every pull request and every push to `main`.
 
-Developers can also capture the same information with the libusb tools in `tools/usb-probe/`.
+### Continuous integration and releases
 
-## How it works
+| Event | What happens |
+|---|---|
+| Pull request | Tests and an unsigned build must pass before merging |
+| Merge to `main` | Tests run again. Once signing is configured, a signed, notarized **Latest build** pre-release replaces the previous one; merges in quick succession only build the newest. |
+| Version tag (`v1.2.0`) | Tests, then a signed, notarized, permanent **Legacy MIDI 1.2.0** release |
+| Monthly | Dependabot proposes updates to the GitHub Actions the workflows use |
 
-See **[docs/BUILD-JOURNAL.md](docs/BUILD-JOURNAL.md)** for the full story: how the keyboard was examined, why macOS ignores it, the byte-level protocol, and the driver's design. In short, these keyboards speak standard USB-MIDI 1.0 but label their USB interface "vendor specific", so macOS's built-in driver skips them. This driver claims the interface, reads the standard 4-byte USB-MIDI packets, converts them to Universal MIDI Packets, and publishes them through MIDIDriverKit.
+See [docs/RELEASING.md](docs/RELEASING.md).
+
+### Project layout
 
 | Path | Contents |
 |---|---|
-| `Driver/` | The DriverKit driver (C++) |
-| `Shared/LegacyMIDIProtocol.h` | Descriptor parsing and USB-MIDI ⇄ UMP conversion (no dependencies; unit tested) |
-| `App/` | The SwiftUI companion app |
-| `Tests/` | Unit tests using bytes captured from real hardware |
-| `tools/usb-probe/` | libusb tools for examining a keyboard |
+| `Driver/` | The DriverKit driver (C++), its `Info.plist` matching rule and entitlements |
+| `Shared/` | Dependency-free C++ used by the driver and tests: descriptor parsing, USB-MIDI ⇄ UMP conversion, model table and quirks |
+| `App/` | The SwiftUI app |
+| `Packages/LegacyMIDICore/` | The app's platform-independent logic, as a Swift package with tests |
+| `Tests/` | C++ tests, shared fixtures, hardware test |
+| `tools/usb-probe/` | libusb tools to dump a device's descriptors and capture raw traffic |
+| `tools/icon/` | Draws the app icon |
+| `docs/` | [Architecture](docs/ARCHITECTURE.md), [supporting a new keyboard](docs/SUPPORTING-A-KEYBOARD.md), [releasing](docs/RELEASING.md) |
+| `project.yml` | XcodeGen project definition (the `.xcodeproj` is generated, not committed) |
+
+## Contributing
+
+Contributions are welcome, especially reports from people with other Yamaha keyboards. See
+[CONTRIBUTING.md](CONTRIBUTING.md). Please report security issues as described in
+[SECURITY.md](SECURITY.md).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Copyright © Legacy MIDI contributors.
+
+Legacy MIDI is free software: you can redistribute it and/or modify it under the terms of the
+**GNU General Public License** as published by the Free Software Foundation, either **version 3**
+of the License, or (at your option) any later version.
+
+It is distributed in the hope that it will be useful, but **WITHOUT ANY WARRANTY**; without even
+the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE)
+for details.
+
+## Acknowledgements
+
+- *USB Device Class Definition for MIDI Devices*, Release 1.0 (USB Implementers Forum).
+- *Universal MIDI Packet (UMP) Format and MIDI 2.0 Protocol* (The MIDI Association).
+- The Linux `snd-usb-audio` maintainers, whose long-standing support for these keyboards
+  confirmed the "vendor-specific interface with standard MIDI descriptors" pattern. No Linux code
+  is used.
