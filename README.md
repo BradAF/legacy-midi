@@ -140,6 +140,11 @@ This generates the Xcode project, builds a signed Debug build, and installs it i
 `/Applications`. Then open Legacy MIDI and click **Install Driver**. To work in Xcode, run
 `xcodegen generate` and open `LegacyMIDI.xcodeproj`.
 
+To get the same build as a disk image instead, run `scripts/make-dmg.sh`. It opens
+`build/dmg/LegacyMIDI-<version>-<build>.dmg`; drag the app to Applications, then eject the disk
+image before clicking **Install Driver** (macOS may otherwise find the copy on the disk image and
+refuse it).
+
 ### Tests
 
 ```sh
