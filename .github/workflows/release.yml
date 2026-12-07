@@ -59,7 +59,7 @@ jobs:
             echo "configured=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.signing.outputs.configured == 'true'
         with:
           ref: ${{ github.event_name == 'push' && github.ref || github.event.workflow_run.head_sha }}
