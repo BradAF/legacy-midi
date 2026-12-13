@@ -8,6 +8,9 @@
 # macOS finds the driver by bundle ID and may pick the copy on the disk image, which it refuses
 # ("cannot allow apps outside /Applications").
 #
+# MARKETING_VERSION=0.0.9 scripts/make-dmg.sh builds it as another version, e.g. an older one to
+# test the update check against a published release.
+#
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -23,7 +26,7 @@ xcodegen generate --quiet
 BUILD_NUMBER="$((10#$(date +%j))).$((10#$(date +%H))).$((10#$(date +%M)))"
 xcodebuild -project LegacyMIDI.xcodeproj -scheme LegacyMIDI -configuration "$CONFIG" \
   -derivedDataPath "$DD" -allowProvisioningUpdates -allowProvisioningDeviceRegistration -quiet \
-  CURRENT_PROJECT_VERSION="$BUILD_NUMBER" build
+  CURRENT_PROJECT_VERSION="$BUILD_NUMBER" ${MARKETING_VERSION:+MARKETING_VERSION=$MARKETING_VERSION} build
 codesign --verify --deep --strict "$APP"
 VERSION=$(defaults read "$PWD/$APP/Contents/Info" CFBundleShortVersionString)
 
