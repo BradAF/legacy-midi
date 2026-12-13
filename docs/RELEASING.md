@@ -54,8 +54,8 @@ can't be installed).
    | `ASC_KEY_ID` | the API key's Key ID |
    | `ASC_ISSUER_ID` | the Issuer ID, on the same Team Keys page, above the list of keys |
 
-   Optionally, set the repository **variable** `BUNDLE_ID_PREFIX` if you don't use
-   `org.legacymidi.app`.
+   The team and bundle ID prefix themselves are in `Config/Shared.xcconfig`; the build checks
+   `APPLE_TEAM_ID` against it.
 
    These are the same six secrets, with the same values, as
    [MIDI Player Piano](https://github.com/BradAF/midi-player-piano)'s: one certificate and one
@@ -127,10 +127,18 @@ account's certificate matching the one in the keychain, reuses the profiles whil
 it, and replaces them after the certificate is renewed. (Automatic signing with an API key
 didn't work: Xcode didn't see the Developer ID certificate, tried to make a cloud-managed one,
 and Apple refused with "Cloud signing permission error".) The driver's profile is the one place
-the approved vendor ID shows: `security cms -D -i <profile>` lists `idVendor` 1177. It doesn't modify `Config/Local.xcconfig`.
+the approved vendor ID shows: `security cms -D -i <profile>` lists `idVendor` 1177.
+
+**The team and bundle ID prefix** come from the project: `Config/Shared.xcconfig` holds the
+official ones (neither is secret: both are in every signed copy), and `Config/Local.xcconfig`
+replaces them for anyone building under another team. They must come from a config file: Xcode
+names the driver it embeds in the app from these files only, so passed with `-xcconfig` or on
+the command line, the app looked for `org.example.legacymidi.Driver.dext`. The version and
+build number are passed on the command line. GitHub builds on the `xcode-27` runner, to match
+the Xcode the project needs.
 
 ```sh
-TEAM_ID=… BUNDLE_ID_PREFIX=org.legacymidi.app MARKETING_VERSION=1.2.0 BUILD_NUMBER=100 \
+MARKETING_VERSION=1.2.0 BUILD_NUMBER=100 \
 ASC_KEY_PATH=~/keys/AuthKey_XXXX.p8 ASC_KEY_ID=… ASC_ISSUER_ID=… \
 scripts/release-build.sh
 ```

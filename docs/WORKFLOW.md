@@ -42,7 +42,7 @@ entitlements), checks the driver is limited to Yamaha's vendor ID
 not halfway through a GitHub run:
 
 ```sh
-TEAM_ID=UTMYDL859R BUNDLE_ID_PREFIX=org.legacymidi.app MARKETING_VERSION=0.1.0 BUILD_NUMBER=1 \
+MARKETING_VERSION=0.1.0 BUILD_NUMBER=1 \
 ASC_KEY_PATH=~/path/to/AuthKey_XXXXXXXXXX.p8 ASC_KEY_ID=XXXXXXXXXX ASC_ISSUER_ID=<issuer id> \
 scripts/release-build.sh
 ```

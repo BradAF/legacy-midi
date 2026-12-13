@@ -5,17 +5,19 @@
 # a "Developer ID Application" certificate in the keychain, and an App Store Connect API key
 # (Admin role) so Xcode can create the Developer ID provisioning profiles.
 #
+# The team and bundle ID prefix are the project's own (Config/Shared.xcconfig, or
+# Config/Local.xcconfig when building under another team).
+#
 # Environment:
-#   TEAM_ID              Apple Developer Team ID
-#   BUNDLE_ID_PREFIX     e.g. org.legacymidi.app
 #   MARKETING_VERSION    e.g. 1.2.0
 #   BUILD_NUMBER         driver version format: up to 4 digits, then up to 2 per part (e.g. 42)
 #   ASC_KEY_PATH         path to the App Store Connect API key (.p8)
 #   ASC_KEY_ID, ASC_ISSUER_ID
+#   TEAM_ID              optional: checked against the project's team
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-: "${TEAM_ID:?}" "${BUNDLE_ID_PREFIX:?}" "${MARKETING_VERSION:?}" "${BUILD_NUMBER:?}"
+: "${MARKETING_VERSION:?}" "${BUILD_NUMBER:?}"
 : "${ASC_KEY_PATH:?}" "${ASC_KEY_ID:?}" "${ASC_ISSUER_ID:?}"
 
 if [[ ! "$BUILD_NUMBER" =~ '^[0-9]{1,4}(\.[0-9]{1,2}){0,2}$' ]]; then
@@ -30,18 +32,26 @@ AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$ASC_KEY_PATH"
       -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
 rm -rf "$OUT" && mkdir -p "$OUT"
 
-# Settings for this build only, passed with -xcconfig so they override the project's settings
-# without touching Config/Local.xcconfig.
-cat > "$OUT/Release.xcconfig" <<XC
-DEVELOPMENT_TEAM = $TEAM_ID
-BUNDLE_ID_PREFIX = $BUNDLE_ID_PREFIX
-MARKETING_VERSION = $MARKETING_VERSION
-CURRENT_PROJECT_VERSION = $BUILD_NUMBER
-XC
-
 xcodegen generate --quiet
+# The project's team and bundle ID prefix.
+setting() {
+  xcodebuild -project LegacyMIDI.xcodeproj -target LegacyMIDI -configuration Release \
+    -showBuildSettings 2>/dev/null | awk -v k="$1" '$1 == k { print $3; exit }'
+}
+BUNDLE_ID_PREFIX=$(setting BUNDLE_ID_PREFIX)
+PROJECT_TEAM=$(setting DEVELOPMENT_TEAM)
+if [[ -n "${TEAM_ID:-}" && "$TEAM_ID" != "$PROJECT_TEAM" ]]; then
+  echo "TEAM_ID $TEAM_ID isn't the project's team ($PROJECT_TEAM, in Config/*.xcconfig)." >&2
+  exit 1
+fi
+TEAM_ID=$PROJECT_TEAM
+echo "Building $BUNDLE_ID_PREFIX $MARKETING_VERSION ($BUILD_NUMBER) for team $TEAM_ID"
+
+# The version and build number can be given on the command line (unlike the prefix: Xcode
+# names the driver it embeds from the config files only).
 xcodebuild -project LegacyMIDI.xcodeproj -scheme LegacyMIDI -configuration Release \
-  -xcconfig "$OUT/Release.xcconfig" -archivePath "$ARCHIVE" "${AUTH[@]}" archive
+  -archivePath "$ARCHIVE" "${AUTH[@]}" \
+  MARKETING_VERSION="$MARKETING_VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" archive
 
 # Exported with manual signing: the Developer ID profiles for the certificate in the keychain,
 # made or reused through the API key (scripts/developer-id-profiles.py says why).

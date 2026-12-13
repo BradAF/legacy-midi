@@ -1,4 +1,5 @@
-// Copy to Config/Local.xcconfig and fill in. This file is ignored by git.
+// Only needed to build under your own Apple team: copy to Config/Local.xcconfig and fill in.
+// This file is ignored by git, and its values replace the official ones in Shared.xcconfig.
 // DEVELOPMENT_TEAM: your 10-character Apple Developer Team ID (developer.apple.com > Membership).
 // BUNDLE_ID_PREFIX: a reverse-DNS prefix you control, e.g. com.yourname.legacymidi
 DEVELOPMENT_TEAM = ABCDE12345

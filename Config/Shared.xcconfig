@@ -1,7 +1,15 @@
-// Settings shared by every target. Each developer overrides the two values below in
-// Config/Local.xcconfig (not committed to git). See Config/Local.xcconfig.example.
-BUNDLE_ID_PREFIX = org.example.legacymidi
-DEVELOPMENT_TEAM =
+// Settings shared by every target.
+//
+// BUNDLE_ID_PREFIX and DEVELOPMENT_TEAM are the official build's identity: its bundle IDs (the
+// app's, and the driver's with ".Driver") and the Apple team that signs it. Neither is secret:
+// both are in every signed copy of the app. To build under your own team and prefix, set them
+// in Config/Local.xcconfig (not committed to git; see Config/Local.xcconfig.example), which is
+// read last and wins.
+//
+// The prefix must come from a config file, not from -xcconfig or the command line: Xcode names
+// the driver it embeds in the app from these files only.
+BUNDLE_ID_PREFIX = org.legacymidi.app
+DEVELOPMENT_TEAM = UTMYDL859R
 CODE_SIGN_STYLE = Automatic
 MARKETING_VERSION = 0.1.0
 CURRENT_PROJECT_VERSION = 1

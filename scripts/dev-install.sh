@@ -1,6 +1,7 @@
 #!/bin/zsh
 # Builds a signed development copy and installs it in /Applications for testing on this Mac.
-# Requires Config/Local.xcconfig (see Config/Local.xcconfig.example) and XcodeGen.
+# Requires XcodeGen. Signs with the team in Config/Shared.xcconfig, or your own in
+# Config/Local.xcconfig (see Config/Local.xcconfig.example).
 #
 # macOS only installs drivers from apps in /Applications and finds them by bundle ID, so the
 # build copy is unregistered from Launch Services and deleted after copying; otherwise macOS
