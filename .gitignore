@@ -14,6 +14,7 @@ Packages/*/.swiftpm/
 
 # Per-developer signing settings (see Config/Local.xcconfig.example)
 Config/Local.xcconfig
+Config/Build.xcconfig
 
 # Test and tool binaries
 Tests/build/

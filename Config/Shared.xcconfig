@@ -7,3 +7,7 @@ MARKETING_VERSION = 0.1.0
 CURRENT_PROJECT_VERSION = 1
 
 #include? "Local.xcconfig"
+// Settings for one build, written by scripts/release-build.sh and removed after (not committed
+// to git). They must come from a config file: Xcode names the embedded driver from these files,
+// not from -xcconfig or command-line settings.
+#include? "Build.xcconfig"

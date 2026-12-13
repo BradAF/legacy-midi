@@ -127,7 +127,10 @@ account's certificate matching the one in the keychain, reuses the profiles whil
 it, and replaces them after the certificate is renewed. (Automatic signing with an API key
 didn't work: Xcode didn't see the Developer ID certificate, tried to make a cloud-managed one,
 and Apple refused with "Cloud signing permission error".) The driver's profile is the one place
-the approved vendor ID shows: `security cms -D -i <profile>` lists `idVendor` 1177. It doesn't modify `Config/Local.xcconfig`.
+the approved vendor ID shows: `security cms -D -i <profile>` lists `idVendor` 1177. It doesn't modify `Config/Local.xcconfig`: its settings go in `Config/Build.xcconfig`, which
+`Shared.xcconfig` includes after `Local.xcconfig` and the script removes when it ends. (They
+can't be passed with `-xcconfig`: Xcode names the driver it embeds from the config files only.)
+GitHub builds on the `xcode-27` runner, to match the Xcode the project needs.
 
 ```sh
 TEAM_ID=… BUNDLE_ID_PREFIX=org.legacymidi.app MARKETING_VERSION=1.2.0 BUILD_NUMBER=100 \

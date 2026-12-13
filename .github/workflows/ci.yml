@@ -25,7 +25,8 @@ concurrency:
 jobs:
   test:
     name: Tests
-    runs-on: macos-latest
+    # Xcode 27 and macOS 27, as the project targets (macos-latest has only Xcode 26).
+    runs-on: xcode-27
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -52,7 +53,8 @@ jobs:
 
   build:
     name: Build (unsigned)
-    runs-on: macos-latest
+    # Xcode 27 and macOS 27, as the project targets (macos-latest has only Xcode 26).
+    runs-on: xcode-27
     needs: test
     timeout-minutes: 30
     steps:

@@ -30,9 +30,12 @@ AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$ASC_KEY_PATH"
       -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
 rm -rf "$OUT" && mkdir -p "$OUT"
 
-# Settings for this build only, passed with -xcconfig so they override the project's settings
-# without touching Config/Local.xcconfig.
-cat > "$OUT/Release.xcconfig" <<XC
+# Settings for this build only, in Config/Build.xcconfig, which Shared.xcconfig includes after
+# Local.xcconfig (so they win) and which is removed when the script ends. They can't be passed
+# with -xcconfig or on the command line: Xcode names the driver it embeds in the app from the
+# project's config files only, so it would look for org.example.legacymidi.Driver.dext.
+trap 'rm -f Config/Build.xcconfig' EXIT
+cat > Config/Build.xcconfig <<XC
 DEVELOPMENT_TEAM = $TEAM_ID
 BUNDLE_ID_PREFIX = $BUNDLE_ID_PREFIX
 MARKETING_VERSION = $MARKETING_VERSION
@@ -41,7 +44,7 @@ XC
 
 xcodegen generate --quiet
 xcodebuild -project LegacyMIDI.xcodeproj -scheme LegacyMIDI -configuration Release \
-  -xcconfig "$OUT/Release.xcconfig" -archivePath "$ARCHIVE" "${AUTH[@]}" archive
+  -archivePath "$ARCHIVE" "${AUTH[@]}" archive
 
 # Exported with manual signing: the Developer ID profiles for the certificate in the keychain,
 # made or reused through the API key (scripts/developer-id-profiles.py says why).

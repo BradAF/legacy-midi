@@ -37,7 +37,8 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
-    runs-on: macos-latest
+    # Xcode 27 and macOS 27, as the project targets (macos-latest has only Xcode 26).
+    runs-on: xcode-27
     timeout-minutes: 60
     # The signing keys live only in this environment (Settings → Environments → release),
     # which can be limited to main and v* tags.
