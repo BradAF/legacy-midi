@@ -43,6 +43,14 @@ xcodegen generate --quiet
 xcodebuild -project LegacyMIDI.xcodeproj -scheme LegacyMIDI -configuration Release \
   -xcconfig "$OUT/Release.xcconfig" -archivePath "$ARCHIVE" "${AUTH[@]}" archive
 
+# Exported with manual signing: the Developer ID profiles for the certificate in the keychain,
+# made or reused through the API key (scripts/developer-id-profiles.py says why).
+SIGNING=$(python3 -I scripts/developer-id-profiles.py "$ASC_KEY_PATH" "$ASC_KEY_ID" "$ASC_ISSUER_ID" \
+  "$TEAM_ID" "$BUNDLE_ID_PREFIX" "$BUNDLE_ID_PREFIX.Driver")
+CERT_SHA1=$(plutil -extract certificate raw -o - - <<<"$SIGNING")
+APP_PROFILE=$(plutil -extract "profiles.${BUNDLE_ID_PREFIX//./\\.}" raw -o - - <<<"$SIGNING")
+DRIVER_PROFILE=$(plutil -extract "profiles.${BUNDLE_ID_PREFIX//./\\.}\\.Driver" raw -o - - <<<"$SIGNING")
+
 cat > "$OUT/ExportOptions.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -50,17 +58,30 @@ cat > "$OUT/ExportOptions.plist" <<PLIST
 <dict>
   <key>method</key><string>developer-id</string>
   <key>teamID</key><string>$TEAM_ID</string>
-  <key>signingStyle</key><string>automatic</string>
+  <key>signingStyle</key><string>manual</string>
+  <key>signingCertificate</key><string>$CERT_SHA1</string>
+  <key>provisioningProfiles</key>
+  <dict>
+    <key>$BUNDLE_ID_PREFIX</key><string>$APP_PROFILE</string>
+    <key>$BUNDLE_ID_PREFIX.Driver</key><string>$DRIVER_PROFILE</string>
+  </dict>
 </dict>
 </plist>
 PLIST
 xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$OUT/ExportOptions.plist" \
-  -exportPath "$OUT/export" "${AUTH[@]}"
+  -exportPath "$OUT/export"
 
 # The release driver must carry the vendor-specific entitlement, never the development wildcard.
 DEXT=("$APP"/Contents/Library/SystemExtensions/*.dext)
 if codesign -d --entitlements - --xml "${DEXT[1]}" 2>/dev/null | grep -q '<string>\*</string>'; then
   echo "The driver is signed with the development USB entitlement (idVendor \"*\"); refusing to release." >&2
+  exit 1
+fi
+# And Apple's profile must grant Yamaha's vendor ID (1177); the developer portal doesn't show it.
+if ! security cms -D -i "${DEXT[1]}/embedded.provisionprofile" 2>/dev/null \
+    | plutil -extract Entitlements.com\\.apple\\.developer\\.driverkit\\.transport\\.usb xml1 -o - - \
+    | grep -q '<integer>1177</integer>'; then
+  echo "The driver's provisioning profile doesn't grant USB vendor ID 1177; refusing to release." >&2
   exit 1
 fi
 
