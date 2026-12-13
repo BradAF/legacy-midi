@@ -120,7 +120,6 @@ jobs:
         if: steps.signing.outputs.configured == 'true'
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          BUNDLE_ID_PREFIX: ${{ vars.BUNDLE_ID_PREFIX || 'org.legacymidi.app' }}
           MARKETING_VERSION: ${{ steps.version.outputs.marketing }}
           BUILD_NUMBER: ${{ steps.version.outputs.build }}
           ASC_KEY_PATH: ${{ runner.temp }}/asc-key.p8

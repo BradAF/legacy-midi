@@ -134,7 +134,8 @@ Click **Uninstall Legacy MIDI…** at the bottom of the Setup tab. It removes:
 
 ```sh
 cp Config/Local.xcconfig.example Config/Local.xcconfig
-# Edit Config/Local.xcconfig: set DEVELOPMENT_TEAM and a BUNDLE_ID_PREFIX you control.
+# Edit Config/Local.xcconfig: set DEVELOPMENT_TEAM and a BUNDLE_ID_PREFIX you control
+# (the project's maintainer can skip this: Config/Shared.xcconfig has the official ones).
 scripts/dev-install.sh
 ```
 

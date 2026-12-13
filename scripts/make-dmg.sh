@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Builds a signed development copy and puts it in a disk image to drag into Applications:
 # build/dmg/LegacyMIDI-<version>-<build>.dmg, opened when done. Like dev-install.sh, the copy
-# only runs on Macs registered in the developer account (Config/Local.xcconfig); public
+# only runs on Macs registered in the developer account (Config/*.xcconfig); public
 # releases are built by scripts/release-build.sh.
 #
 # After dragging the app to Applications, eject the disk image before clicking Install Driver:
