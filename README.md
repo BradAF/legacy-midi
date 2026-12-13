@@ -118,8 +118,6 @@ Click **Uninstall Legacy MIDI…** at the bottom of the Setup tab. It removes:
 
 ## Building from source
 
-**Step by step, from a change to a release:** [docs/WORKFLOW.md](docs/WORKFLOW.md).
-
 ### Prerequisites
 
 - **Xcode 27** or later, with the DriverKit SDK (included with Xcode).
